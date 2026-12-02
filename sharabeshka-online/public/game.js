@@ -12,6 +12,7 @@ let V=null,timer=0,muted=false,ONLINE=false;   // ONLINE — идёт сетев
 const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
 const rollAnimationMs=420;
 let localRollGame=null;
+let localDice=null;
 const isRolling=()=>localRollGame===G||!!G.netRolling;
 try{muted=localStorage.getItem('shar-mute')==='1'}catch(e){}
 let allowLap=true;            // выбор в меню: разрешён ли второй круг в новой партии
@@ -93,15 +94,17 @@ function roll(){
   if(ONLINE){if(canRoll()&&myTurn())net.send({t:'roll'});return}
   if(!canRoll())return;
   const game=G,draw=G.phase==='draw';
+  const dice=[die(),die()];
+  if(!draw)dice.sort((a,b)=>b-a);
   const finish=()=>{
-    if(draw){drawDice();render()}
-    else rollDice();
+    if(draw){drawDice(dice);G.dice=dice;render()}
+    else rollDice(dice);
   };
   fx('roll');
   if(!canAnimate())return finish();
-  localRollGame=game;render();
+  localRollGame=game;localDice=dice;render();
   setTimeout(()=>{
-    if(localRollGame===game)localRollGame=null;
+    if(localRollGame===game){localRollGame=null;localDice=null}
     if(G===game)finish();
   },rollAnimationMs);
 }
@@ -378,9 +381,15 @@ function render(){
   }
   renderDraw();
   const ci=G.phase==='play'?G.dice.length-G.queue.length:-1;
-  if(!rolling||!$('dice').querySelector('.rolling'))$('dice').innerHTML=rolling?
-    '<div class="die rolling" aria-hidden="true"><i></i><i></i><i></i></div>'.repeat(2):
-    diceHTML(G.netDice||G.dice,i=>(i===ci?' cur':'')+(G.phase==='play'&&i<ci?' done':''));
+  const tray=$('dice'),faces=(localRollGame===G&&localDice)||G.netDice||G.dice;
+  const rollFaces=faces.join(',');
+  if(!rolling||tray.dataset.rollFaces!==rollFaces){
+    tray.innerHTML=rolling
+      ?(faces.length?diceHTML(faces,()=>' rolling'):'<div class="die rolling" aria-hidden="true"></div>'.repeat(2))
+      :diceHTML(faces,i=>(i===ci?' cur':'')+(G.phase==='play'&&i<ci?' done':''));
+  }
+  if(rolling)tray.dataset.rollFaces=rollFaces;
+  else delete tray.dataset.rollFaces;
   $('hint').textContent=G.win?(ONLINE?`Реванш: подтвердили ${G.rematch.length} из ${G.pl.length}`:'Игра окончена'):
     rolling?'Бросаем кубики…':
     drawing?(ai?'Компьютер бросает для жеребьёвки…':myTurn()?'Бросьте два кубика для жеребьёвки':'Ждём стартового броска…'):

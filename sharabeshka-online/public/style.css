@@ -261,9 +261,6 @@ summary::marker { color: var(--gold); }
 .die.done { opacity: .46; }
 .die.rolling { animation: toss .42s ease-in-out; }
 .die.rolling + .die { --spin: -1; }
-.die.rolling i { place-self: center; width: 6px; aspect-ratio: 1; background: #594733; border-radius: 50%; }
-.die.rolling i:nth-child(2) { grid-area: 2 / 2; }
-.die.rolling i:nth-child(3) { grid-area: 3 / 3; }
 @keyframes toss {
   0% { transform: translateY(-13px) rotate(calc(-32deg * var(--spin, 1))); }
   46% { transform: translateY(2px) rotate(calc(15deg * var(--spin, 1))) scale(1.09, .91); }

@@ -243,8 +243,8 @@ function beginTurns(starter){
   G.phase='roll';G.dice=[];G.t0=Date.now();
   log(`Первым ходит: ${nm(starter)}`);recFrame('Начало партии');
 }
-function drawDice(){
-  const p=col(),dice=[die(),die()];
+function drawDice(dice=[die(),die()]){
+  const p=col();
   const {eligible,rolls}=G.draw;
   rolls[p]=dice;G.dice=dice;
   log(`Жеребьёвка: ${nm(p)} бросил ${dice.join(' и ')}`);
@@ -265,9 +265,9 @@ function finishGame(winner){
   G.series[winner]++;
 }
 /* Бросок кубиков (после анимации на экране или сразу на сервере). */
-function rollDice(){
+function rollDice([a,b]=[die(),die()]){
   G.draw=null;
-  const a=die(),b=die(),s=G.stats[col()];
+  const s=G.stats[col()];
   G.dice=[Math.max(a,b),Math.min(a,b)];G.queue=[...G.dice];G.dbl=a===b;G.ate=false;G.placed=null;G.lap={};G.declined=[];G.phase='play';
   s.rolls++;G.turns++;if(a===b)s.doubles++;s.sixes+=(a===6)+(b===6);
   hist=G.ai?hist.filter(h=>h.turns>=G.turns-1):[];
