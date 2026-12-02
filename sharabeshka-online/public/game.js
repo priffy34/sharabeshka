@@ -378,7 +378,12 @@ function renderDraw(){
   }).join('');
 }
 const FACES=[[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]];
-const diceHTML=(dice,cls)=>dice.map((v,i)=>`<div class="die${cls(i)}" role="img" aria-label="Кубик: ${v}">`+Array.from({length:9},(_,k)=>FACES[v-1].includes(k)?'<b></b>':'<span></span>').join('')+'</div>').join('');
+const diceHTML=(dice,cls)=>(dice.length?dice:[null,null]).map((v,i)=>{
+  const classes=cls(i);
+  if(v===null)return `<div class="die${classes} idle" role="img" aria-label="Кубик ещё не брошен"></div>`;
+  const pips=Array.from({length:9},(_,k)=>FACES[v-1].includes(k)?'<b></b>':'<span></span>').join('');
+  return `<div class="die${classes}" role="img" aria-label="Кубик: ${v}">${pips}</div>`;
+}).join('');
 function render(){
   if(V!==null)return renderView();
   const d=G.queue[0],ai=isAI(col()),drawing=G.phase==='draw',rolling=isRolling();
@@ -416,27 +421,19 @@ function render(){
   const tray=$('dice'),faces=(localRollGame===G&&localDice)||G.netDice||G.dice;
   const rollFaces=faces.join(',');
   if(!rolling||tray.dataset.rollFaces!==rollFaces){
-    tray.innerHTML=rolling
-      ?(faces.length?diceHTML(faces,()=>' rolling'):'<div class="die rolling" aria-hidden="true"></div>'.repeat(2))
-      :diceHTML(faces,i=>(i===ci?' cur':'')+(G.phase==='play'&&i<ci?' done':''));
+    tray.innerHTML=diceHTML(faces,i=>rolling?' rolling':(i===ci?' cur':'')+(G.phase==='play'&&i<ci?' done':''));
   }
   if(rolling)tray.dataset.rollFaces=rollFaces;
   else delete tray.dataset.rollFaces;
-  $('hint').textContent=G.win?(ONLINE?`Реванш: подтвердили ${G.rematch.length} из ${G.pl.length}`:'Игра окончена'):
-    rolling?'Бросаем кубики…':
-    drawing?(ai?'Компьютер бросает для жеребьёвки…':myTurn()?'Бросьте два кубика для жеребьёвки':'Ждём стартового броска…'):
-    ONLINE&&!myTurn()?(G.phase==='roll'?'Соперник бросает кубики…':'Ходит соперник…'):G.askLap&&G.askLap.length&&!ai?'Выберите путь для подсвеченной фишки':G.aiPaused?'Ход компьютера отменён. Отмените ещё ход или нажмите «Пусть компьютер ходит»':G.phase==='roll'?(ai?'Компьютер бросает…':'Бросьте кубики (пробел)'):
-    G.phase==='play'?(G.stuck?`С числом ${d} ходов нет — пропускаю…`:ai?'Компьютер думает…':`Сыграйте ${d}: выберите подсвеченную фишку${G.forced?' (нужно сыграть оба кубика)':''}`):'';
-  if(!rolling&&G.phase==='play'&&myTurn()&&d===6&&G.opts.some(m=>m.k==='enter')&&colorsOf(col()).length>1){
-    $('hint').textContent+=' В «Двух выходах» за бросок можно выставить по одной фишке каждого цвета.';
-  }
+  $('hint').textContent=G.win&&ONLINE?`Реванш: ${G.rematch.length} из ${G.pl.length}`:
+    !rolling&&G.phase==='play'&&G.stuck?`Нет хода на ${d} — пропуск`:'';
   const asking=!G.win&&G.askLap&&G.askLap.length>0&&!ai;
-  $('roll').hidden=asking||!ONLINE&&G.phase==='play'&&!G.aiPaused;$('viewbar').hidden=true;$('lapask').hidden=!asking;
+  $('viewbar').hidden=true;$('lapask').hidden=!asking;
   if(asking){const x=P[G.askLap[0]];
     $('laptext').textContent=`Выпало ${d}: подсвеченная фишка (${NAME[x.color].toLowerCase()}) может пойти на второй круг. Идти?${G.askLap.length>1?' Таких фишек несколько — спрошу про каждую.':''}`}
   const accepted=G.rematch?.includes(G.meSlot);
   $('roll').textContent=G.win?(accepted?'Реванш подтверждён':'Реванш'):drawing?'Бросить для жеребьёвки':G.aiPaused?'▶ Пусть компьютер ходит':'Бросить кубики';
-  $('roll').disabled=G.win?!!accepted:!G.aiPaused&&(!canRoll()||ai||!myTurn());
+  $('roll').disabled=G.win?!!accepted:asking||!G.aiPaused&&(!canRoll()||ai||!myTurn());
   $('undo').disabled=!canUndo();
   $('undo').title=ONLINE?'Отмена хода доступна за одним экраном':G.ai?'Отменить последний ход (можно отменить ход компьютера и свой предыдущий)':'Для отмены хода нужно согласие остальных игроков';
   $('histbtn').disabled=rolling||G.frames.length<2;
@@ -451,7 +448,7 @@ function renderView(){
   $('turn').innerHTML='⏪ Просмотр истории';
   $('dice').innerHTML=diceHTML(f.dice,()=>'');
   $('hint').textContent=`Шаг ${V+1} из ${n}: ${f.d}`;
-  $('roll').hidden=true;$('drawPanel').hidden=true;$('lapask').hidden=true;$('viewbar').hidden=false;
+  $('roll').disabled=true;$('drawPanel').hidden=true;$('lapask').hidden=true;$('viewbar').hidden=false;
   $('vrange').max=n-1;$('vrange').value=V;
   $('undo').disabled=true;$('histbtn').disabled=true;
 }
