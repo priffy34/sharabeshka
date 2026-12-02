@@ -244,8 +244,19 @@ summary::marker { color: var(--gold); }
 .die b { width: 6px; aspect-ratio: 1; border-radius: 50%; background: #26211e; place-self: center; }
 .die.cur { outline: 2px solid var(--gold-light); outline-offset: 1px; }
 .die.done { opacity: .46; }
-.die.rolling { animation: shake .12s infinite; }
-@keyframes shake { 50% { transform: rotate(8deg) scale(.95); } }
+.die.rolling { animation: toss .42s ease-in-out; }
+.die.rolling + .die { animation-direction: reverse; }
+.die.rolling::after {
+  content: "?";
+  grid-area: 1 / 1 / -1 / -1;
+  place-self: center;
+  color: #806b4e;
+  font-weight: 800;
+}
+@keyframes toss {
+  25% { transform: translateY(-5px) rotate(15deg); }
+  60% { transform: translateY(-2px) rotate(-12deg); }
+}
 #hint, #netstat { color: var(--mut); font-size: 13px; overflow-wrap: anywhere; }
 #hint { min-height: 2lh; }
 #hint:empty::before { content: "\00a0"; }
@@ -272,7 +283,7 @@ summary::marker { color: var(--gold); }
 .pc:focus { outline: none; }
 .pc.sel:focus-visible .ring { stroke-width: 5; stroke-dasharray: 4 3; }
 .pc.last .ring { display: block; stroke: #fffc; stroke-width: 2; stroke-dasharray: 3 4; }
-@keyframes piece-pulse { 50% { r: 26px; opacity: .25; } }
+@keyframes piece-pulse { 50% { opacity: .35; } }
 #ghost { fill: none; stroke: #fff; stroke-width: 3; stroke-dasharray: 5 4; pointer-events: none; }
 .lb { text-anchor: middle; dominant-baseline: central; pointer-events: none; font-weight: 800; }
 #toast {
@@ -379,6 +390,10 @@ dialog li b { color: var(--gold-light); }
 @media (orientation: landscape) and (max-height: 540px) and (min-width: 581px) {
   :root { --page-y: 8px; --gap: 8px; }
   #game { --side: clamp(245px, 37vw, 335px); }
+}
+@media (pointer: coarse) {
+  .pc { transition-duration: .16s; }
+  .pc.sel .ring { animation: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .pc { transition: none; }

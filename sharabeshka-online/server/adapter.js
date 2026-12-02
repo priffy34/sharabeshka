@@ -11,7 +11,8 @@ function api_new(pair,names,noLap,options){newGame(pair,null,names,noLap,true,op
 function api_roll(color){
   if(!G||G.win||!['draw','roll'].includes(G.phase))return 'phase';
   if(col()!==color)return 'turn';
-  fx('roll');if(G.phase==='draw')drawDice();else rollDice();return '';
+  if(G.phase==='draw'){EVQ.push(['roll','',drawDice()]);return ''}
+  rollDice();EVQ.unshift(['roll','',G.dice]);return '';
 }
 
 /* choice: 'default' | 'home' | 'lap' | 'decline' — тот же выбор, что делает игрок в окне «второй круг» */
@@ -40,7 +41,7 @@ function api_skipAbsent(){
   const player=col();
   if(G.phase==='draw'){
     log(`${nm(player)} не в сети — бросок для жеребьёвки сделан автоматически`);
-    drawDice();
+    EVQ.push(['roll','',drawDice()]);
     return;
   }
   log(`Ход игрока ${nm(player)} пропущен: игрок не в сети`);

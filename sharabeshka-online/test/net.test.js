@@ -152,7 +152,10 @@ test('кубики бросает сервер: чужой бросок откл
   const a=await A.until(x=>x.v>s.v),b=await B.until(x=>x.v>s.v);
   assert.deepEqual(a.game,b.game);
   assert.equal(a.game.G.dice.length,2);
-  assert.ok(A.msgs.some(([n,m])=>n==='state'&&m.ev.some(e=>e[0]==='roll')),'звук броска пришёл событием');
+  for(const client of [A,B]){
+    const message=client.msgs.find(([n,m])=>n==='state'&&m.v===s.v+1)[1];
+    assert.deepEqual(message.ev.find(e=>e[0]==='roll'),['roll','',message.game.G.dice]);
+  }
   A.stop();B.stop();
 });
 
@@ -367,6 +370,8 @@ for(const [mode,groups] of Object.entries({
     await finishDraw(code,tokens,host);
     assert.equal(host.last.game.G.cur,tokens.length-1);
     assert.equal(host.last.game.G.turns,0);
+    assert.deepEqual(host.last.game.G.dice,[]);
+    assert.deepEqual(host.last.ev.find(e=>e[0]==='roll'),['roll','',[4,4]]);
 
     const winner=groups.at(-1)[0],last=host.last.game.P.length-1,slot=tokens.length-1;
     engine._eval(`

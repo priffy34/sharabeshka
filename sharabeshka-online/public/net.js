@@ -4,6 +4,7 @@
    и отрисовка того состояния, которое прислал сервер. */
 const net=(()=>{
   let sess=null,es=null,lastV=-1,room=null,frames=[],prevLogN=0,built=false,busy=false,opening=false,recvAt=0,linkUp=false;
+  let rollTimer=0, rolledDice=null;
   const ERR={nocode:'Комната не найдена. Проверьте код.',full:'В комнате больше нет свободных мест.',rate:'Слишком много запросов. Подождите немного.',
     bad:'Не получилось. Обновите страницу и попробуйте ещё раз.',busy:'Сервер сейчас занят. Попробуйте позже.',server:'Ошибка сервера. Попробуйте ещё раз.',
     early:'Ещё рано: соперники могут вернуться.',stale:'Состояние партии обновилось. Повторите действие.'};
@@ -29,6 +30,7 @@ const net=(()=>{
   }
   function stop(keepUI){
     if(es){es.close();es=null}
+    clearTimeout(rollTimer);rollTimer=0;rolledDice=null;
     sess=null;lastV=-1;room=null;frames=[];prevLogN=0;built=false;linkUp=false;
     if(!keepUI){clearSess();ONLINE=false;updateNet()}
   }
@@ -85,8 +87,21 @@ const net=(()=>{
   /* ---- состояние от сервера ---- */
   function onState(m){
     if(m.v<lastV)return;                  // устаревшее сообщение
+    const advanced=m.v>lastV;
     const newRound=room?.round!==m.room.round;
-    if(m.v>lastV&&routePending){routePending=null;$('routeChoice').close()}
+    if(advanced&&routePending){routePending=null;$('routeChoice').close()}
+    if(advanced){
+      clearTimeout(rollTimer);rollTimer=0;rolledDice=null;
+      const event=m.ev?.find(([kind])=>kind==='roll');
+      if(event){
+        rolledDice=event[2]||null;
+        if(V===null&&!document.hidden&&!reducedMotion.matches){
+          rollTimer=setTimeout(()=>{
+            rollTimer=0;G.netRolling=false;render();
+          },rollAnimationMs);
+        }
+      }
+    }
     lastV=m.v;room=m.room;recvAt=Date.now();
     if(room.status==='closed'){
       const mine=room.closedBy===room.me;
@@ -100,7 +115,7 @@ const net=(()=>{
     }
     ONLINE=true;P=g.P;
     G={...g.G,ai:null,online:true,me:room.players[room.me].color,meSlot:room.me,rematch:room.rematch,
-      frames,aiPaused:false,askLap:[],forced:false,offline:{}};
+      frames,aiPaused:false,askLap:[],forced:false,offline:{},netRolling:!!rollTimer,netDice:rolledDice};
     room.players.forEach(p=>{if(!p.connected)G.offline[p.color]=true});
     G.opts=g.G.opts.map(o=>({...o,pc:P[o.i]}));
     if(!frames.length||G.logN>prevLogN){       // кадры для просмотра истории партии

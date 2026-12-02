@@ -9,6 +9,9 @@ const LANE={yellow:[[1,6],[2,6],[3,6],[4,6]],blue:[[6,11],[6,10],[6,9],[6,8]],
 const rc=i=>{i=mod(i,N);return i<=12?[0,i]:i<=24?[i-12,12]:i<=36?[12,12-(i-24)]:[12-(i-36),0]};
 const $=id=>document.getElementById(id);
 let V=null,timer=0,muted=false,ONLINE=false;   // ONLINE — идёт сетевая партия (см. net.js)
+const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+const rollAnimationMs=420;
+const isRolling=()=>G.phase==='rolling'||!!G.netRolling;
 try{muted=localStorage.getItem('shar-mute')==='1'}catch(e){}
 let allowLap=true;            // выбор в меню: разрешён ли второй круг в новой партии
 try{allowLap=localStorage.getItem('shar-lap')!=='0'}catch(e){}
@@ -50,7 +53,7 @@ function show(id){
   window.scrollTo(0,0);
 }
 function roll(){
-  if(V!==null)return;
+  if(V!==null||isRolling())return;
   if(G.win){
     if(ONLINE)return net.send({t:'rematch'});
     return start(G.pl,G.ai,G.names,G.noLap,{groups:G.pl.map(colorsOf),mode:G.mode,starter:G.win,series:G.series});
@@ -58,14 +61,13 @@ function roll(){
   if(ONLINE){if(canRoll()&&myTurn())net.send({t:'roll'});return}
   if(G.phase==='draw'){fx('roll');drawDice();render();return}
   if(G.phase!=='roll'||V!==null)return;
-  G.phase='rolling';let n=0;fx('roll');
-  const game=G,t=setInterval(()=>{
-    if(G!==game){clearInterval(t);return}
-    if(++n>8){clearInterval(t);rollDice()}
-    else{G.dice=[die(),die()];render()}
-  },70);
+  fx('roll');
+  if(reducedMotion.matches)return rollDice();
+  G.phase='rolling';render();
+  const game=G;
+  setTimeout(()=>{if(G===game)rollDice()},rollAnimationMs);
 }
-const canRoll=()=>G.phase==='roll'||G.phase==='draw';
+const canRoll=()=>!G.netRolling&&(G.phase==='roll'||G.phase==='draw');
 let undoBusy=false;
 function canUndo(){
   return !!G&&!G.win&&V===null&&!undoBusy&&hist.length>0&&G.phase!=='rolling'&&!(G.askLap&&G.askLap.length)&&
@@ -121,7 +123,7 @@ function schedule(){
 }
 
 /* ===== просмотр истории ===== */
-function openView(){if(!G||G.phase==='rolling')return;clearTimeout(timer);V=G.frames.length-1;render()}
+function openView(){if(!G||isRolling())return;clearTimeout(timer);V=G.frames.length-1;render()}
 function closeView(){V=null;render()}
 function seek(i){if(V===null)return;V=Math.max(0,Math.min(G.frames.length-1,i));render()}
 
@@ -170,8 +172,6 @@ function buildBoard(){
   const defs=el('defs',{},svg);
   for(const c in HEX){const g=el('radialGradient',{id:'g'+c,cx:'.35',cy:'.3',r:'.8'},defs);
     el('stop',{offset:'0','stop-color':'#fff','stop-opacity':'.85'},g);el('stop',{offset:'.35','stop-color':HEX[c]},g);el('stop',{offset:'1','stop-color':'#000','stop-opacity':'.55'},g)}
-  const f=el('filter',{id:'sh',x:'-30%',y:'-30%',width:'160%',height:'160%'},defs);
-  el('feDropShadow',{dx:0,dy:2,stdDeviation:2,'flood-opacity':.55},f);
   el('rect',{width:w,height:w,fill:'#e9dcc0'},svg);
   const cellR=(r,q,fill,stroke='#b49e72',sw=1.5)=>el('rect',{x:q*S+1.5,y:r*S+1.5,width:S-3,height:S-3,rx:7,fill,stroke,'stroke-width':sw},svg);
   const txt=(r,q,t,sz=20,fill='#5a4a2e',dx=0,dy=0)=>{const e=el('text',{x:cx(q)+dx,y:cx(r)+dy,class:'lb','font-size':sz,fill},svg);e.textContent=t};
@@ -205,10 +205,12 @@ function buildBoard(){
     const [r,q]=rc(t.exit);
     txt(r,q,'6',16,'#8a5a2e',Math.sign(q-6)*14,Math.sign(r-6)*14);
   });
-  const layer=el('g',{filter:'url(#sh)'},svg);
+  const layer=el('g',{},svg);
   ghost=el('circle',{id:'ghost',r:S*.36,cx:-99,cy:-99},svg);
   pieceEls=P.map((x,i)=>{
-    const g=el('g',{class:'pc init','data-i':i,role:'button','aria-label':`${NAME[x.color]} · фишка ${i%4+1}`},layer);
+    const g=el('g',{class:'pc init','data-i':i,role:'button',tabindex:'-1','aria-disabled':'true',
+      'aria-label':`${NAME[x.color]} · фишка ${i%4+1}`},layer);
+    el('circle',{cy:2.5,r:S*.34,fill:'#000','fill-opacity':.26,'pointer-events':'none'},g);
     el('circle',{r:S*.43,fill:'transparent'},g);
     el('circle',{class:'ring',r:S*.4},g);
     el('circle',{r:S*.33,fill:`url(#g${x.color})`,stroke:'#fff','stroke-width':2.5},g);
@@ -216,7 +218,7 @@ function buildBoard(){
   $('svgbox').replaceChildren(svg);
 }
 const myTurn=()=>!ONLINE||col()===G.me;
-const isSel=x=>myTurn()&&!isAI(col())&&(G.opts.some(m=>matches(m,x))||(G.askLap&&G.askLap[0]===P.indexOf(x)));
+const isSel=x=>!isRolling()&&myTurn()&&!isAI(col())&&(G.opts.some(m=>matches(m,x))||(G.askLap&&G.askLap[0]===P.indexOf(x)));
 function pixel(x,L=P){
   if(x.st==='off'){const k=L.filter(y=>y.color===x.color).indexOf(x),[a,b]=yardPos(x.color,k);return[a,b,.8]}
   if(x.st==='ring'){const [r,q]=rc(cell(x));return[cx(q),cx(r),1]}
@@ -232,9 +234,13 @@ function pixel(x,L=P){
 }
 function drawPieces(L,selFn,last){
   L.forEach((x,i)=>{const g=pieceEls[i],[a,b,s]=pixel(x,L);
-    g.style.transform=`translate(${a}px,${b}px) scale(${s})`;
-    const sel=selFn(x);g.classList.toggle('sel',sel);g.classList.toggle('last',i===last&&!sel);
-    g.setAttribute('tabindex',sel?'0':'-1');g.setAttribute('aria-disabled',String(!sel));
+    const transform=`translate(${a}px, ${b}px) scale(${s})`;
+    if(g.style.transform!==transform)g.style.transform=transform;
+    const sel=selFn(x);
+    if(g.classList.toggle('sel',sel)!==(g.getAttribute('tabindex')==='0')){
+      g.setAttribute('tabindex',sel?'0':'-1');g.setAttribute('aria-disabled',String(!sel));
+    }
+    g.classList.toggle('last',i===last&&!sel);
   });
 }
 const colorDots=colors=>colors.map(c=>`<i style="--c:${HEX[c]}" title="${NAME[c]}"></i>`).join('');
@@ -258,7 +264,7 @@ const FACES=[[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]];
 const diceHTML=(dice,cls)=>dice.map((v,i)=>`<div class="die${cls(i)}" role="img" aria-label="Кубик: ${v}">`+Array.from({length:9},(_,k)=>FACES[v-1].includes(k)?'<b></b>':'<span></span>').join('')+'</div>').join('');
 function render(){
   if(V!==null)return renderView();
-  const d=G.queue[0],ai=isAI(col()),drawing=G.phase==='draw';
+  const d=G.queue[0],ai=isAI(col()),drawing=G.phase==='draw',rolling=isRolling();
   drawPieces(P,isSel,G.lastIdx);
   $('players').innerHTML=playersHTML(P,G.win?null:col());
   $('turn').innerHTML=(G.win?`<span>🏆 Победил: ${esc(nm(G.win))}</span>`:
@@ -267,17 +273,18 @@ function render(){
   $('series').innerHTML='<span>Счёт</span>'+G.pl.map(c=>`<span class="score-player">${colorDots(colorsOf(c))} ${esc(nm(c))} <b>${G.series[c]}</b></span>`).join('');
   renderDraw();
   const ci=G.phase==='play'?G.dice.length-G.queue.length:-1;
-  $('dice').innerHTML=diceHTML(G.dice,i=>(G.phase==='rolling'?' rolling':'')+(i===ci?' cur':'')+(G.phase==='play'&&i<ci?' done':''));
+  $('dice').innerHTML=rolling?'<div class="die rolling" aria-hidden="true"></div>'.repeat(2):
+    diceHTML(G.netDice||G.dice,i=>(i===ci?' cur':'')+(G.phase==='play'&&i<ci?' done':''));
   $('hint').textContent=G.win?(ONLINE?`Реванш: подтвердили ${G.rematch.length} из ${G.pl.length}`:'Игра окончена'):
-    G.phase==='rolling'?'Бросаем кубики…':
+    rolling?'Бросаем кубики…':
     drawing?(ai?'Компьютер бросает для жеребьёвки…':myTurn()?'Бросьте два кубика для жеребьёвки':'Ждём стартового броска…'):
     ONLINE&&!myTurn()?(G.phase==='roll'?'Соперник бросает кубики…':'Ходит соперник…'):G.askLap&&G.askLap.length&&!ai?'Выберите путь для подсвеченной фишки':G.aiPaused?'Ход компьютера отменён. Отмените ещё ход или нажмите «Пусть компьютер ходит»':G.phase==='roll'?(ai?'Компьютер бросает…':'Бросьте кубики (пробел)'):
     G.phase==='play'?(G.stuck?`С числом ${d} ходов нет — пропускаю…`:ai?'Компьютер думает…':`Сыграйте ${d}: выберите подсвеченную фишку${G.forced?' (нужно сыграть оба кубика)':''}`):'';
-  if(G.phase==='play'&&myTurn()&&d===6&&G.opts.some(m=>m.k==='enter')&&colorsOf(col()).length>1){
+  if(!rolling&&G.phase==='play'&&myTurn()&&d===6&&G.opts.some(m=>m.k==='enter')&&colorsOf(col()).length>1){
     $('hint').textContent+=' В «Двух выходах» за бросок можно выставить по одной фишке каждого цвета.';
   }
   const asking=!G.win&&G.askLap&&G.askLap.length>0&&!ai;
-  $('roll').hidden=asking||G.phase==='play'&&!G.aiPaused;$('viewbar').hidden=true;$('lapask').hidden=!asking;
+  $('roll').hidden=asking||!ONLINE&&G.phase==='play'&&!G.aiPaused;$('viewbar').hidden=true;$('lapask').hidden=!asking;
   if(asking){const x=P[G.askLap[0]];
     $('laptext').textContent=`Выпало ${d}: подсвеченная фишка (${NAME[x.color].toLowerCase()}) может пойти на второй круг. Идти?${G.askLap.length>1?' Таких фишек несколько — спрошу про каждую.':''}`}
   const accepted=G.rematch?.includes(G.meSlot);
@@ -285,7 +292,7 @@ function render(){
   $('roll').disabled=G.win?!!accepted:!G.aiPaused&&(!canRoll()||ai||!myTurn());
   $('undo').disabled=!canUndo();
   $('undo').title=ONLINE?'Отмена хода доступна за одним экраном':G.ai?'Отменить последний ход (можно отменить ход компьютера и свой предыдущий)':'Для отмены хода нужно согласие остальных игроков';
-  $('histbtn').disabled=G.phase==='rolling'||G.frames.length<2;
+  $('histbtn').disabled=rolling||G.frames.length<2;
   $('mute').textContent=muted?'🔇':'🔊';$('mute').setAttribute('aria-label',muted?'Включить звук':'Выключить звук');
   $('log').innerHTML=G.log.slice(0,40).map(t=>`<div>${esc(t)}</div>`).join('');
   renderStats();save();schedule();
@@ -384,7 +391,7 @@ function dest(x){
   return null;
 }
 function pick(i){
-  if(!G||G.phase!=='play'||V!==null||isAI(col())||!myTurn()||(G.askLap&&G.askLap.length))return;
+  if(!G||G.phase!=='play'||isRolling()||V!==null||isAI(col())||!myTurn()||(G.askLap&&G.askLap.length))return;
   const choices=G.opts.filter(m=>matches(m,P[i])).map(m=>({...m,pc:P[i]}));
   if(!choices.length)return;
   ghost.setAttribute('cx',-99);
@@ -492,7 +499,7 @@ document.addEventListener('input',e=>{if(e.target.id==='vrange')seek(+e.target.v
 document.addEventListener('mouseover',e=>{
   if(!G||!ghost)return;
   const t=e.target.closest&&e.target.closest('[data-i]');
-  const d=t&&G.phase==='play'&&V===null&&!isAI(col())&&myTurn()?dest(P[+t.dataset.i]):null;
+  const d=t&&G.phase==='play'&&!isRolling()&&V===null&&!isAI(col())&&myTurn()?dest(P[+t.dataset.i]):null;
   ghost.setAttribute('cx',d?cx(d[1]):-99);ghost.setAttribute('cy',d?cx(d[0]):-99);
 });
 document.addEventListener('keydown',e=>{

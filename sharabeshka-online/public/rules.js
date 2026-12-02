@@ -250,14 +250,15 @@ function drawDice(){
   log(`Жеребьёвка: ${nm(p)} бросил ${dice.join(' и ')}`);
   recFrame(G.log[0]);
   const next=eligible.find(c=>!rolls[c]);
-  if(next){G.cur=G.pl.indexOf(next);return}
+  if(next){G.cur=G.pl.indexOf(next);return dice}
   const sum=c=>rolls[c][0]+rolls[c][1];
   const high=Math.max(...eligible.map(sum));
   const leaders=eligible.filter(c=>sum(c)===high);
-  if(leaders.length===1){beginTurns(leaders[0]);return}
+  if(leaders.length===1){beginTurns(leaders[0]);return dice}
   log(`Равная сумма ${high}. Перебрасывают: ${leaders.map(nm).join(', ')}`);
   G.draw={eligible:leaders,rolls:{},round:G.draw.round+1};
   G.cur=G.pl.indexOf(leaders[0]);G.dice=[];
+  return dice;
 }
 function finishGame(winner){
   G.win=winner;G.phase='over';G.t1=Date.now();G.stuck=false;G.opts=[];
