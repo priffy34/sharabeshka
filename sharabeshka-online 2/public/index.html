@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Шарабёшка</title>
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<div id="setup" class="card">
+  <div class="brand brand-hero">
+    <img class="game-logo" src="sharabeshka-logo.png" alt="Шарабёшка — настольная игра">
+    <p class="sub">Настольная гонка с полётами, туалетами и ямой</p>
+  </div>
+  <div class="setup-divider"><span>НОВАЯ ПАРТИЯ</span></div>
+  <h3>Правила партии</h3>
+  <div class="seg" id="lapmode" role="group" aria-label="Второй круг">
+    <button type="button" data-lap="1" class="on" aria-pressed="true"><b>Со вторым кругом</b><small>После круга можно идти дальше или зайти в дом</small></button>
+    <button type="button" data-lap="0" aria-pressed="false"><b>Без второго круга</b><small>После круга фишка идёт только в дом</small></button>
+  </div>
+  <h3>Два игрока за одним экраном</h3>
+  <div class="row">
+    <button class="pair" data-pair="yellow,red"><i style="--c:#f2c230"></i><i style="--c:#e04458"></i>Жёлтый и красный</button>
+    <button class="pair" data-pair="green,blue"><i style="--c:#25b07f"></i><i style="--c:#3f6df0"></i>Зелёный и синий</button>
+  </div>
+  <h3>Против компьютера — вы играете за:</h3>
+  <div class="row">
+    <button class="pair" data-me="yellow"><i style="--c:#f2c230"></i>Жёлтый</button>
+    <button class="pair" data-me="red"><i style="--c:#e04458"></i>Красный</button>
+    <button class="pair" data-me="green"><i style="--c:#25b07f"></i>Зелёный</button>
+    <button class="pair" data-me="blue"><i style="--c:#3f6df0"></i>Синий</button>
+  </div>
+  <h3>Игра по сети — с другом через интернет</h3>
+  <div class="netbox">
+    <input id="netname" maxlength="14" placeholder="Ваше имя" autocomplete="off">
+    <div class="row">
+      <button class="pair" data-net="yellow,red"><i style="--c:#f2c230"></i><i style="--c:#e04458"></i>Создать комнату</button>
+      <button class="pair" data-net="green,blue"><i style="--c:#25b07f"></i><i style="--c:#3f6df0"></i>Создать комнату</button>
+    </div>
+    <div class="joinrow"><input id="netcode" maxlength="6" inputmode="numeric" placeholder="Код комнаты" autocomplete="off"><button id="netjoin" class="primary">Войти</button></div>
+    <p id="neterr" class="neterr"></p>
+    <button id="netcont" class="ghost" hidden>Вернуться в сетевую партию</button>
+  </div>
+  <button id="cont" class="ghost" hidden>Продолжить сохранённую партию</button>
+  <button id="rulesbtn" class="ghost">Правила</button>
+</div>
+<div id="names" class="card" hidden>
+  <h2>Имена игроков</h2>
+  <p id="modeNote" class="modenote"></p>
+  <label class="nrow"><i id="d0"></i><input id="n0" maxlength="14" autocomplete="off"></label>
+  <label class="nrow"><i id="d1"></i><input id="n1" maxlength="14" autocomplete="off"></label>
+  <button id="go" class="primary">Начать игру</button>
+  <button id="back" class="ghost">Назад</button>
+</div>
+<div id="lobby" class="card" hidden>
+  <h2>Комната для игры по сети</h2>
+  <div class="codebox"><span>КОД ПРИГЛАШЕНИЯ</span><b id="lcode">------</b></div>
+  <button id="lcopy" class="primary">Скопировать ссылку для друга</button>
+  <div id="lplayers"></div>
+  <p id="lmode" class="modenote"></p>
+  <p id="lstatus" class="lstatus"></p>
+  <button id="lleave" class="ghost">Выйти из комнаты</button>
+</div>
+<main id="game" hidden>
+  <div id="boardwrap"><div id="toast"></div><div id="svgbox"></div></div>
+  <aside>
+    <div id="players"></div>
+    <div class="card" id="control">
+      <div id="turn"></div>
+      <div id="dice"></div>
+      <div id="hint"></div>
+      <div id="netstat" hidden></div>
+      <button id="abandon" class="ghost" hidden>Соперник не вернулся — завершить партию</button>
+      <div id="lapask" hidden>
+        <p id="laptext"></p>
+        <button id="lapYes" class="primary">Идти на второй круг</button>
+        <button id="lapNo" class="ghost">Только в дом (круг пропустить)</button>
+      </div>
+      <button id="roll" class="primary">Бросить кубики</button>
+      <div id="viewbar" hidden>
+        <div class="vctl"><button id="vfirst" class="ghost">⏮</button><button id="vprev" class="ghost">◀</button>
+        <input id="vrange" type="range" min="0" max="0" value="0"><button id="vnext" class="ghost">▶</button><button id="vlast" class="ghost">⏭</button></div>
+        <button id="vclose" class="primary">Вернуться к игре</button>
+      </div>
+      <div class="tools">
+        <button id="undo" class="ghost">↶ Отменить</button>
+        <button id="histbtn" class="ghost">⏪ История</button>
+        <button id="mute" class="ghost">🔊</button>
+        <button id="rulesbtn2" class="ghost">Правила</button>
+        <button id="newgame" class="ghost">Выйти</button>
+      </div>
+    </div>
+    <div class="card" id="stats" hidden></div>
+    <div class="card" id="log"></div>
+  </aside>
+</main>
+
+<dialog id="routeChoice" class="route-choice">
+  <div class="route-choice-inner">
+    <h3>Куда направить фишку?</h3>
+    <p>Вход в дом имеет приоритет, если он возможен. Второй круг — только по желанию: можно отказаться и пропустить этот кубик, даже если в дом сейчас войти нельзя.</p>
+    <button id="routeHome" class="primary">Войти в дом</button>
+    <button id="routeLap" class="ghost">Продолжить следующий круг</button>
+    <button id="routeCancel" class="ghost">Отмена</button>
+  </div>
+</dialog>
+<dialog id="undoAsk" class="route-choice">
+  <div class="route-choice-inner">
+    <h3>Отмена хода</h3>
+    <p id="undoText"></p>
+    <button id="undoYes" class="primary">Разрешить</button>
+    <button id="undoNo" class="ghost">Отказать</button>
+  </div>
+</dialog>
+<dialog id="rules">
+  <h2>Правила</h2>
+  <ul>
+    <li><b>Цель.</b> Первым поставить все 4 фишки в 4 клетки своего дома. В дом заходят после полного круга (вернувшись на свою клетку «6» и пройдя дальше) и только по точному числу; перепрыгивать фишки нельзя.</li>
+    <li><b>Выход.</b> Все фишки стартуют вне поля. Шестёрка выставляет одну фишку на клетку «6» (максимум одну за бросок).</li>
+    <li><b>Ход.</b> Бросок двух кубиков: сначала играется большее число, потом меньшее. Каждым кубиком двигается любая фишка, можно обоими одной. Каждый кубик разыгрывается отдельно: допустимый ход первым кубиком разрешён, даже если после него второй кубик сыграть нельзя. Неиграбельный кубик пропускается.</li>
+    <li><b>Съедание.</b> Встали на клетку соперника — его фишка в яме. Из ямы фишку возвращает 6 (становится «вне поля»), а ещё одна 6 выставит её на поле.</li>
+    <li><b>Полёты.</b> Остановились на клетке A–D — летите по дороге на другой конец. Повторный полёт не запускается. Если на другом конце стоит ваша фишка — полёта нет.</li>
+    <li><b>Туалет.</b> Остановка на клетке с треугольником ▽ — вход. Лестница: нужно выбросить 1, затем 3, затем 6, чтобы выйти на угол. Задняя фишка толкает переднюю, чья бы она ни была. В туалете не едят.</li>
+    <li><b>Второй круг.</b> Режим выбирается при создании партии. <i>Без второго круга:</i> после полного круга фишка может идти только в дом, вопросов игра не задаёт; если точного входа в дом этим кубиком нет, этой фишкой он не играется. <i>Со вторым кругом:</i> когда фишка может пересечь свой старт, игра спрашивает: идти на второй круг или нет. «Нет» — фишка не идёт на второй круг; если вход в дом этим кубиком невозможен, кубик пропускается. «Да» — фишка идёт на второй круг. Вход в дом имеет приоритет, когда он возможен. Если таких фишек две, спросят про каждую.</li>
+    <li><b>Отмена хода.</b> В игре вдвоём отменить ход можно только с согласия соперника. Против компьютера — свободно: можно отменить ход компьютера и затем свой предыдущий ход, дальше нельзя.</li>
+    <li><b>Дополнительный ход.</b> Даёт дубль или съедание (один ход, даже если сошлось и то и другое).</li>
+  </ul>
+  <button id="rulesclose" class="primary">Понятно</button>
+</dialog>
+<script src="rules.js"></script>
+<script src="game.js"></script>
+<script src="net.js"></script>
+</body></html>
