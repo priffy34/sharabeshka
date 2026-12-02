@@ -1,8 +1,0 @@
-services:
-  - type: web
-    name: sharabeshka
-    runtime: node
-    plan: free
-    buildCommand: echo "сборка не нужна"
-    startCommand: node server/server.js
-    healthCheckPath: /healthz
