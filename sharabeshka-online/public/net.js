@@ -3,10 +3,10 @@
    Сервер хранит партию и проверяет все ходы. Здесь — только отправка действий
    и отрисовка того состояния, которое прислал сервер. */
 const net=(()=>{
-  let sess=null,es=null,lastV=-1,room=null,frames=[],prevLogN=0,built=false,busy=false,recvAt=0,linkUp=false;
-  const ERR={nocode:'Комната не найдена. Проверьте код.',full:'В этой комнате уже два игрока.',rate:'Слишком много запросов. Подождите немного.',
+  let sess=null,es=null,lastV=-1,room=null,frames=[],prevLogN=0,built=false,busy=false,opening=false,recvAt=0,linkUp=false;
+  const ERR={nocode:'Комната не найдена. Проверьте код.',full:'В комнате больше нет свободных мест.',rate:'Слишком много запросов. Подождите немного.',
     bad:'Не получилось. Обновите страницу и попробуйте ещё раз.',busy:'Сервер сейчас занят. Попробуйте позже.',server:'Ошибка сервера. Попробуйте ещё раз.',
-    early:'Ещё рано: соперник мог просто потерять связь.'};
+    early:'Ещё рано: соперники могут вернуться.',stale:'Состояние партии обновилось. Повторите действие.'};
   const rand=()=>{const a=new Uint8Array(16);crypto.getRandomValues(a);return[...a].map(b=>b.toString(16).padStart(2,'0')).join('')};
   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
   const rd=(st,k)=>{try{return JSON.parse(st.getItem(k))}catch(e){return null}};
@@ -33,7 +33,7 @@ const net=(()=>{
     if(!keepUI){clearSess();ONLINE=false;updateNet()}
   }
   function backToMenu(msg){
-    stop();G=null;V=null;show('setup');refreshCont();setErr(msg||'');
+    stop();routePending=null;$('routeChoice').close();G=null;V=null;show('setup');refreshCont();setErr(msg||'');
   }
   function leave(){
     const s=sess;
@@ -41,19 +41,25 @@ const net=(()=>{
     stop();
   }
 
-  async function create(pair){
+  async function create(mode){
+    if(opening)return;
+    opening=true;
     setErr('');
     const token=rand();
-    let r;try{r=await post('/api/create',{token,name:myName()||'Игрок 1',pair,noLap:!allowLap})}catch(e){return setErr('Нет связи с сервером.')}
+    let r;try{r=await post('/api/create',{token,name:myName(),mode,noLap:!allowLap})}catch(e){return setErr('Нет связи с сервером.')}
+    finally{opening=false}
     if(!r.ok)return setErr(ERR[r.err]||ERR.server);
     open({code:r.code,token});
   }
   async function join(){
+    if(opening)return;
     setErr('');
     const code=$('netcode').value.replace(/\D/g,'');
     if(code.length!==6)return setErr('Код — это 6 цифр.');
+    opening=true;
     const token=rand();
-    let r;try{r=await post('/api/join',{token,name:myName()||'Игрок 2',code})}catch(e){return setErr('Нет связи с сервером.')}
+    let r;try{r=await post('/api/join',{token,name:myName(),code})}catch(e){return setErr('Нет связи с сервером.')}
+    finally{opening=false}
     if(!r.ok)return setErr(ERR[r.err]||ERR.server);
     open({code:r.code,token});
   }
@@ -79,40 +85,44 @@ const net=(()=>{
   /* ---- состояние от сервера ---- */
   function onState(m){
     if(m.v<lastV)return;                  // устаревшее сообщение
+    const newRound=room?.round!==m.room.round;
+    if(m.v>lastV&&routePending){routePending=null;$('routeChoice').close()}
     lastV=m.v;room=m.room;recvAt=Date.now();
     if(room.status==='closed'){
       const mine=room.closedBy===room.me;
-      return backToMenu(mine?'':'Соперник вышел, партия закрыта.');
+      return backToMenu(mine?'':'Игрок вышел, комната закрыта.');
     }
     if(!m.game){renderLobby();show('lobby');updateNet();return}
     const g=m.game;
+    if(newRound){
+      frames=[];prevLogN=0;V=null;routePending=null;
+      $('routeChoice').close();$('stats').hidden=true;$('drawPanel').open=false;
+    }
     ONLINE=true;P=g.P;
-    G={...g.G,ai:null,online:true,me:room.players[room.me].color,frames,aiPaused:false,askLap:[],forced:false,offline:{}};
+    G={...g.G,ai:null,online:true,me:room.players[room.me].color,meSlot:room.me,rematch:room.rematch,
+      frames,aiPaused:false,askLap:[],forced:false,offline:{}};
     room.players.forEach(p=>{if(!p.connected)G.offline[p.color]=true});
     G.opts=g.G.opts.map(o=>({...o,pc:P[o.i]}));
     if(!frames.length||G.logN>prevLogN){       // кадры для просмотра истории партии
       const n=Math.min(G.log.length,G.logN-prevLogN);
-      frames.push({P:clone(P),cur:G.cur,dice:[...G.dice],d:frames.length?G.log.slice(0,n).reverse().join('; '):'Начало партии',idx:G.lastIdx});
+      frames.push({P:clone(P),cur:G.cur,dice:[...G.dice],d:G.log.slice(0,n).reverse().join('; ')||(G.phase==='draw'?'Начало жеребьёвки':'Начало партии'),idx:G.lastIdx});
       prevLogN=G.logN;
     }
     (m.ev||[]).forEach(([k,t])=>{if(k&&SND[k])SND[k]();if(t)toast(t)});
     if(V!==null)V=Math.min(V,frames.length-1);
     show('game');
-    if(!built){built=true;V=null;buildBoard();render();unInit()}else render();
+    if(!built||newRound){built=true;V=null;buildBoard();render();unInit()}else render();
     updateNet();
   }
 
   function renderLobby(){
     $('lcode').textContent=room.code;
-    $('lmode').textContent='Режим: '+lapLabel(room.noLap);
-    const colors=sessColors();
-    $('lplayers').innerHTML=colors.map((c,i)=>{
+    $('lmode').textContent=MODE_LABELS[room.mode]+' · '+lapLabel(room.noLap);
+    $('lplayers').innerHTML=room.groups.map((colors,i)=>{
       const p=room.players[i];
-      return `<div class="lp${p?' in':''}" style="--c:${HEX[c]}"><i></i><span>${p?esc(p.name)+(i===room.me?' · вы':''):'ждём игрока…'}</span><em>${p?(p.connected?'в сети':'не в сети'):''}</em></div>`}).join('');
-    $('lstatus').textContent=room.players.length<2?'Отправьте код или ссылку другу. Партия начнётся, как только он войдёт.':'Игрок вошёл — начинаем!';
+      return `<div class="lp${p?' in':''}" style="--c:${HEX[colors[0]]}"><div class="colorDots">${colorDots(colors)}</div><span>${p?esc(p.name)+(i===room.me?' · вы':''):'Свободное место'}</span><em>${p?(p.connected?'в сети':'не в сети'):''}</em></div>`}).join('');
+    $('lstatus').textContent=`Подключились ${room.players.length} из ${room.groups.length}. Отправьте код или ссылку остальным игрокам.`;
   }
-  // цвета комнаты: у создателя первый, у второго игрока — парный
-  const sessColors=()=>{const c=room.players[0].color;return[c,OPP[c]]};
 
   function fmt(s){const m=Math.floor(s/60);return m?`${m} мин ${s%60} с`:`${s} с`}
   function updateNet(){
@@ -120,12 +130,18 @@ const net=(()=>{
     if(!ONLINE||!room){el.hidden=true;ab.hidden=true;return}
     let msg='',cls='',showAb=false;
     if(!linkUp){msg='Нет связи с сервером — переподключаюсь…';cls='bad'}
-    else if(G&&!G.win){
-      const opp=room.players[1-room.me];
-      if(opp&&!opp.connected){
-        const abs=opp.absent+Math.round((Date.now()-recvAt)/1000);
-        msg=`Соперник отключился (${fmt(abs)}). Партия сохранена, ждём его возвращения.`;cls='warn';
-        showAb=abs>=(room.abandonSec||300);
+    else if(G){
+      const others=room.players.filter((p,i)=>i!==room.me),offline=others.filter(p=>!p.connected);
+      if(offline.length){
+        const absent=p=>p.absent+Math.floor((Date.now()-recvAt)/1000);
+        msg='Не в сети: '+offline.map(p=>`${p.name} (${fmt(absent(p))})`).join(', ');cls='warn';
+        showAb=!G.win&&offline.length===others.length&&offline.every(p=>absent(p)>=room.abandonSec);
+        const current=offline.find(p=>p.color===col());
+        if(!G.win&&current&&room.players.filter(p=>p.connected).length>=2){
+          const wait=Math.max(0,room.abandonSec-absent(current));
+          const action=G.phase==='draw'?'Бросок за него сделает сервер':'Ход будет пропущен';
+          msg+=wait?`. ${action} через ${fmt(wait)}.`:`. ${action}.`;
+        }
       }
     }
     el.hidden=!msg;el.textContent=msg;el.className=cls;ab.hidden=!showAb;
@@ -143,7 +159,7 @@ const net=(()=>{
       (navigator.clipboard?navigator.clipboard.writeText(link):Promise.reject()).then(()=>{t.textContent='Ссылка скопирована ✓'},()=>{prompt('Скопируйте ссылку:',link)});
       return;
     }
-    if(t.id==='abandon'){if(confirm('Соперник не вернулся. Завершить партию вашей победой?'))send({t:'abandon'});return}
+    if(t.id==='abandon'){if(confirm('Остальные игроки не вернулись. Завершить партию вашей победой?'))send({t:'abandon'});return}
     if(t.id==='netcont'){const s=rd(localStorage,'shar-net');if(s)open(s);return}
   });
   document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='netcode')join()});

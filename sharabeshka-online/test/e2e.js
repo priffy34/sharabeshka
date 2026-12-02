@@ -24,7 +24,7 @@ const ok=m=>console.log('ок   ',m);
 
   // 1. создание комнаты
   await A.goto(base);await A.fill('#netname','Аня');
-  await A.click('[data-net="yellow,red"]');
+  await A.click('[data-setup="online"]');await A.click('[data-net="yellow,red"]');
   await A.waitForSelector('#lobby:not([hidden])');
   const code=(await A.textContent('#lcode')).trim();
   /^\d{6}$/.test(code)?ok('комната создана, код '+code):fail('код комнаты: '+code);
@@ -37,6 +37,16 @@ const ok=m=>console.log('ок   ',m);
 
   const state=p=>p.evaluate(()=>JSON.stringify({P,cur:G.cur,q:G.queue,win:G.win,v:G.phase}));
   const same=async()=>{await sleep(150);return (await state(A))===(await state(B))};
+  const finishDraw=async(a,b)=>{
+    for(let i=0;i<30&&await a.evaluate(()=>G.phase==='draw');i++){
+      const current=await a.evaluate(()=>myTurn())?a:b;
+      const before=await current.evaluate(()=>G.logN);
+      await current.click('#roll');
+      await current.waitForFunction(n=>G.logN>n,before);
+      await a.waitForFunction(n=>G.logN>n,before);
+    }
+  };
+  await finishDraw(A,B);
   (await same())?ok('поле у обоих одинаковое'):fail('рассинхронизация сразу после старта');
 
   // 3. игра через интерфейс: каждый ходит в своём окне
@@ -68,10 +78,11 @@ const ok=m=>console.log('ок   ',m);
 
   // 4. нельзя ходить за соперника из консоли
   const A2=await mk('A2'),B2=await mk('B2');
-  await A2.goto(base);await A2.fill('#netname','Вера');await A2.click('[data-net="green,blue"]');await A2.waitForSelector('#lobby:not([hidden])');
+  await A2.goto(base);await A2.fill('#netname','Вера');await A2.click('[data-setup="online"]');await A2.click('[data-net="green,blue"]');await A2.waitForSelector('#lobby:not([hidden])');
   const code2=(await A2.textContent('#lcode')).trim();
   await B2.goto(base);await B2.fill('#netname','Гена');await B2.fill('#netcode',code2);await B2.click('#netjoin');
   await A2.waitForSelector('#game:not([hidden])');await B2.waitForSelector('#game:not([hidden])');
+  await finishDraw(A2,B2);
   const meFirst=await A2.evaluate(()=>col()===G.me);
   const [idle,mine]=meFirst?[B2,A2]:[A2,B2];
   const dis=await idle.evaluate(()=>document.getElementById('roll').disabled);
@@ -97,7 +108,7 @@ const ok=m=>console.log('ок   ',m);
   // 7. телефон: нет горизонтальной прокрутки
   const M=await mk('M',{width:390,height:844});
   for(const step of ['setup','lobby','game']){
-    if(step==='lobby'){await M.fill('#netname','Тел');await M.click('[data-net="yellow,red"]');await M.waitForSelector('#lobby:not([hidden])')}
+    if(step==='lobby'){await M.fill('#netname','Тел');await M.click('[data-setup="online"]');await M.click('[data-net="yellow,red"]');await M.waitForSelector('#lobby:not([hidden])')}
     if(step==='game'){const c=(await M.textContent('#lcode')).trim();const T=await mk('T',{width:390,height:844});await T.goto(base);await T.fill('#netcode',c);await T.click('#netjoin');await M.waitForSelector('#game:not([hidden])');await T.waitForSelector('#game:not([hidden])');await M.screenshot({path:'/tmp/shot-mobile.png'});
       const w=await T.evaluate(()=>[document.documentElement.scrollWidth,innerWidth]);w[0]<=w[1]?ok('телефон, игра у второго: без горизонтальной прокрутки'):fail('прокрутка в игре '+w)}
     else await M.goto(base).catch(()=>{});

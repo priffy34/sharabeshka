@@ -39,8 +39,52 @@ async function twoPlayers(noLap=false){
   const jr=await post('/api/join',{token:tb,name:'Боря',code:cr.code});assert.ok(jr.ok);
   const B=await sse(cr.code,tb);
   await A.until(s=>s.room.status==='playing');await B.until(s=>s.room.status==='playing');
+  await finishDraw(cr.code,[ta,tb],A);
+  await B.until(s=>s.game.G.phase==='roll');
   return{code:cr.code,ta,tb,A,B};
 }
+async function finishDraw(code,tokens,client){
+  while(client.last.game.G.phase==='draw'){
+    const {v,game}=client.last;
+    const r=await post('/api/action',{code,token:tokens[game.G.cur],aid:aid(),v,t:'roll'});
+    assert.ok(r.ok);
+    await client.until(s=>s.v>v);
+  }
+}
+test('втроём: сервер бросает для отсутствующего и пропускает его ход до возвращения',async t=>{
+  const tokens=Array.from({length:3},tok),clients=[];
+  t.after(()=>clients.forEach(c=>c.stop()));
+  const {ok,code}=await post('/api/create',{mode:'three',token:tokens[0]});
+  assert.ok(ok);
+  for(const [i,token] of tokens.entries()){
+    if(i>0)assert.ok((await post('/api/join',{code,token})).ok);
+    clients.push(await sse(code,token));
+  }
+  const [A,B,C]=clients,room=S.rooms.get(code);
+  await B.until(s=>s.game&&s.room.players.every(p=>p.connected));
+  room.engine._eval(`
+    globalThis.Math=Object.create(Math);
+    const dice=[6,6,3,2,2,1,6,2];
+    Math.random=()=> (dice.shift()-.5)/6;
+  `);
+  A.stop();
+  const offline=await B.until(s=>!s.room.players[0].connected);
+  assert.equal(offline.game.G.cur,0);
+  const acted=await B.until(s=>s.game.G.draw?.rolls.yellow);
+  assert.deepEqual(acted.game.G.draw.rolls.yellow,[6,6]);
+  await finishDraw(code,tokens,B);
+  const skipped=await B.until(s=>s.game.G.cur===1&&s.game.G.phase==='roll');
+  assert.ok(skipped.game.G.log.some(line=>line.includes('Ход игрока Игрок 1 пропущен')));
+  assert.equal(skipped.room.status,'playing');
+  assert.deepEqual((await C.until(s=>s.v===skipped.v)).game,skipped.game);
+  const reconnected=await sse(code,tokens[0]);clients.push(reconnected);
+  const resumed=await reconnected.until(s=>s.game&&s.room.players[0].connected);
+  assert.deepEqual(resumed.game,skipped.game);
+  assert.deepEqual(resumed.game.G.series,{yellow:0,blue:0,red:0});
+  const move=await post('/api/action',{code,token:tokens[1],aid:aid(),v:resumed.v,t:'roll'});
+  assert.ok(move.ok);
+  await reconnected.until(s=>s.game.G.phase==='play');
+});
 /* Бросает кубики за того, чья очередь, пока не получится позиция, где есть ходы. */
 async function toPlayable(game){
   const{code,ta,tb,A}=game;
@@ -279,3 +323,77 @@ test('перезапуск сервера: старая комната исче�
   assert.match(await res.text(),/event: gone/);
   s2.closeAllConnections();s2.close();
 });
+
+for(const [mode,groups] of Object.entries({
+  teams:[['yellow','red'],['blue','green']],
+  three:[['yellow'],['blue'],['red']],
+  four:[['yellow'],['blue'],['red'],['green']]
+})){
+  test(`${mode}: места, жеребьёвка, победа, общий счёт и реванш`,async t=>{
+    const tokens=groups.map(tok),clients=[];
+    t.after(()=>clients.forEach(c=>c.stop()));
+    const {ok,code}=await post('/api/create',{mode,token:tokens[0],noLap:true});
+    assert.ok(ok);
+    const host=await sse(code,tokens[0]);clients.push(host);
+    for(let i=1;i<tokens.length;i++){
+      const onWait=await host.until(s=>s.room.players.length===i);
+      assert.equal(onWait.room.status,'waiting');
+      assert.deepEqual(onWait.room.groups,groups);
+      assert.equal(onWait.game,null);
+      assert.ok((await post('/api/join',{code,token:tokens[i]})).ok);
+      clients.push(await sse(code,tokens[i]));
+    }
+    assert.equal((await post('/api/join',{code,token:tok()})).err,'full');
+    const start=await host.until(s=>s.room.status==='playing');
+    assert.equal(start.game.G.phase,'draw');
+    assert.equal(start.game.P.length,groups.flat().length*4);
+    assert.deepEqual(start.room.players.map(p=>p.color),groups.map(colors=>colors[0]));
+    assert.equal(start.game.G.noLap,true);
+    const act=(slot,v,body)=>post('/api/action',{code,token:tokens[slot],aid:aid(),v,...body});
+    assert.equal((await act(1,start.v,{t:'roll'})).err,'turn');
+    const {engine}=S.rooms.get(code);
+    const firstRound=groups.flatMap((_,i)=>i===0||i===groups.length-1?[6,5]:[2,2]);
+    engine._eval(`
+      globalThis.Math=Object.create(Math);
+      const testDice=${JSON.stringify([...firstRound,2,2,4,4])};
+      Math.random=()=> (testDice.shift()-.5)/6;
+    `);
+    for(let i=0;i<groups.length;i++){
+      const {v}=host.last;
+      assert.ok((await act(i,v,{t:'roll',dice:[1,1]})).ok);
+      await host.until(s=>s.v>v);
+    }
+    assert.deepEqual(host.last.game.G.draw.eligible,[groups[0][0],groups.at(-1)[0]]);
+    await finishDraw(code,tokens,host);
+    assert.equal(host.last.game.G.cur,tokens.length-1);
+    assert.equal(host.last.game.G.turns,0);
+
+    const winner=groups.at(-1)[0],last=host.last.game.P.length-1,slot=tokens.length-1;
+    engine._eval(`
+      P.filter(x=>owner(x.color)===col()).forEach((x,i)=>Object.assign(x,{st:'home',p:52-i%4}));
+      Object.assign(P[${last}],{st:'ring',p:48});
+      G.phase='play';G.dice=[1];G.queue=[1];step();
+    `);
+    const winMove=await act(slot,host.last.v,{t:'move',i:last,choice:'default'});
+    assert.ok(winMove.ok,JSON.stringify(winMove));
+    const {v}=await host.until(s=>s.room.status==='over');
+    for(const c of clients){
+      const ended=await c.until(s=>s.room.status==='over');
+      assert.equal(ended.game.G.win,winner);
+      assert.equal(ended.game.G.series[winner],1);
+    }
+    for(let i=0;i<slot;i++)assert.ok((await act(i,v,{t:'rematch'})).ok);
+    await host.until(s=>s.room.rematch.length===slot);
+    assert.equal(host.last.room.status,'over');
+    assert.ok((await act(slot,v,{t:'rematch'})).ok);
+    const next=await host.until(s=>s.room.round===2);
+    assert.equal(next.game.G.pl[next.game.G.cur],winner);
+    assert.equal(next.game.G.phase,'roll');
+    assert.equal(next.game.G.draw,null);
+    assert.equal(next.game.G.series[winner],1);
+    assert.equal(next.game.G.win,null);
+    assert.equal(next.game.G.noLap,true);
+    assert.ok(next.game.P.every(x=>x.st==='off'));
+    for(const c of clients)assert.deepEqual((await c.until(s=>s.room.round===2)).game,next.game);
+  });
+}

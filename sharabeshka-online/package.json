@@ -1,7 +1,7 @@
 {
   "name": "sharabeshka-online",
   "version": "1.0.0",
-  "description": "Шарабёшка — настольная игра для двоих, с игрой по сети",
+  "description": "Шарабёшка — настольная игра для 2–4 игроков, с игрой по сети",
   "private": true,
   "scripts": {
     "start": "node server/server.js",

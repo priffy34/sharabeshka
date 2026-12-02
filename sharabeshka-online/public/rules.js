@@ -5,6 +5,15 @@
 const N=48,LAP=48,LAST=52;          // p=0 старт, p=48 снова клетка старта (круг пройден), p=49..52 — клетки дома
 const START={yellow:6,blue:18,red:30,green:42};
 const NAME={yellow:'Жёлтый',blue:'Синий',red:'Красный',green:'Зелёный'};
+const MODES={
+  'yellow,red':[['yellow'],['red']],
+  'green,blue':[['green'],['blue']],
+  teams:[['yellow','red'],['blue','green']],
+  three:[['yellow'],['blue'],['red']],
+  four:[['yellow'],['blue'],['red'],['green']]
+};
+const MODE_LABELS={'yellow,red':'Вдвоём · жёлтый и красный','green,blue':'Вдвоём · зелёный и синий',
+  teams:'Два выхода · красный и жёлтый против синего и зелёного',three:'Втроём',four:'Вчетвером'};
 const FL={4:44,44:4,8:16,16:8,20:28,28:20,32:40,40:32};
 const FLID={4:'A',44:'A',8:'B',16:'B',20:'C',28:'C',32:'D',40:'D'};
 const TX=[{ent:45,exit:0,cells:[[2,1],[1,1]]},{ent:9,exit:12,cells:[[1,10],[1,11]]},
@@ -14,7 +23,12 @@ const mod=(a,n)=>((a%n)+n)%n;
 
 /* ===== состояние ===== */
 let G=null,P=[],SIM=false,hist=[];
-const nm=c=>(G&&G.names&&G.names[c])||NAME[c];
+const colorsOf=c=>G.teams?.[c]||[c];
+const owner=c=>G.pl.find(p=>colorsOf(p).includes(c));
+const allied=(a,b)=>a===b||owner(a)===owner(b);
+const nm=c=>G.names?.[owner(c)]||NAME[c];
+const turnMoves=(d,raw)=>colorsOf(col()).flatMap(c=>moves(c,d,raw))
+  .filter(m=>!G.declined?.includes(P.indexOf(m.pc)));
 const cell=x=>mod(START[x.color]+x.p,N);
 const ringAt=(cl,ex)=>P.find(y=>y!==ex&&y.st==='ring'&&cell(y)===cl);
 const col=()=>G.pl[G.cur];
@@ -29,15 +43,28 @@ function blocked(c,q){
   return P.some(y=>y.color===c&&y.st==='home'&&y.p===q);
 }
 function chainOK(x){
-  if(x.s===2){const o=ringAt(TX[x.t].exit);return !(o&&o.color===x.color)}
+  if(x.s===2){const o=ringAt(TX[x.t].exit);return !(o&&allied(o.color,x.color))}
   const o=P.find(y=>y.st==='toi'&&y.t===x.t&&y.s===x.s+1);
   return o?chainOK(o):true;
+}
+function landingOK(cl,c){
+  if(FL[cl]!==undefined){
+    const exit=ringAt(FL[cl]);
+    return !exit||!allied(exit.color,c);
+  }
+  if(TOI[cl]!==undefined){
+    const waiting=P.find(y=>y.st==='toi'&&y.t===TOI[cl]&&y.s===0);
+    return !waiting||chainOK(waiting);
+  }
+  return true;
 }
 function moves(c,d,raw){
   const out=[],mine=P.filter(x=>x.color===c);
   if(d===6){
     const off=mine.find(x=>x.st==='off');
-    if(off&&!G.placed){const o=ringAt(START[c]);if(!(o&&o.color===c))out.push({pc:off,k:'enter'})}
+    if(off&&G.placed!==c&&G.placed!==true){
+      const o=ringAt(START[c]);if(!(o&&allied(o.color,c)))out.push({pc:off,k:'enter'})
+    }
     const pit=mine.find(x=>x.st==='pit');if(pit)out.push({pc:pit,k:'unpit'});
   }
   for(const x of mine){
@@ -55,9 +82,8 @@ function moves(c,d,raw){
       if(!ok)continue;
       if(np<=LAP){
         const cl=mod(START[c]+np,N),o=ringAt(cl);
-        if(o&&o.color===c)continue;
-        // Нельзя остановиться на клетке полёта, если его выход занят своей фишкой.
-        if(FL[cl]!==undefined){const exit=ringAt(FL[cl]);if(exit&&exit.color===c)continue}
+        if(o&&allied(o.color,c))continue;
+        if(!landingOK(cl,c))continue;
         out.push({pc:x,k:'step'});
       }else{
         // При пересечении старта можно выбрать дом (если хватает броска)
@@ -68,9 +94,9 @@ function moves(c,d,raw){
         const dec=raw?undefined:G.lap[P.indexOf(x)];   // undefined — ещё не решено, true — на второй круг, false — только в дом
         // Второй круг: клетки за стартом до цели тоже нельзя перепрыгивать.
         const lapP=np-LAP,cl=mod(START[c]+lapP,N),o=ringAt(cl);
-        let lapOk=!G.noLap&&!(o&&o.color===c);   // в режиме «без второго круга» второй круг недоступен
+        let lapOk=!G.noLap&&!(o&&allied(o.color,c));   // в режиме «без второго круга» второй круг недоступен
         for(let q=1;lapOk&&q<lapP;q++)if(blocked(c,q))lapOk=false;
-        if(lapOk&&FL[cl]!==undefined&&ringAt(FL[cl])?.color===c)lapOk=false;
+        if(lapOk&&!landingOK(cl,c))lapOk=false;
         if(homeOk&&(dec!==true||!lapOk))out.push({pc:x,k:'home',entry:true});
         if(lapOk&&dec!==false)out.push({pc:x,k:'step',lap:true});
       }
@@ -112,21 +138,21 @@ function answerLap(yes){
 }
 function eat(cl,x){
   const o=ringAt(cl,x);
-  if(o&&o.color!==x.color){o.st='pit';o.p=0;if(x.color===col())G.ate=true;   // дополнительный ход — только если съел игрок, чей сейчас ход, а не его выдавленная из туалета фишка соперника
-  if(!SIM){G.stats[x.color].eats++;G.stats[o.color].eaten++}log(`${nm(x.color)} съедает фишку (${nm(o.color)} — в яму)`);fx('eat','СЪЕДЕНО!')}
+  if(o&&!allied(o.color,x.color)){o.st='pit';o.p=0;if(owner(x.color)===col())G.ate=true;   // дополнительный ход — только если съел игрок, чей сейчас ход, а не его выдавленная из туалета фишка соперника
+  if(!SIM){G.stats[owner(x.color)].eats++;G.stats[owner(o.color)].eaten++}log(`${nm(x.color)} съедает фишку (${nm(o.color)} — в яму)`);fx('eat','СЪЕДЕНО!')}
 }
 function landing(x){
   const cl=cell(x);eat(cl,x);
   if(FL[cl]!==undefined){
     const c2=FL[cl],o=ringAt(c2,x);
-    if(!(o&&o.color===x.color)){eat(c2,x);x.p+=mod(c2-cl+24,N)-24;if(!SIM)G.stats[x.color].flights++;log(`${nm(x.color)}: полёт ${FLID[cl]}`);fx('fly','ПОЛЁТ!')}
+    if(!(o&&allied(o.color,x.color))){eat(c2,x);x.p+=mod(c2-cl+24,N)-24;if(!SIM)G.stats[owner(x.color)].flights++;log(`${nm(x.color)}: полёт ${FLID[cl]}`);fx('fly','ПОЛЁТ!')}
   }else if(TOI[cl]!==undefined){
     const t=TOI[cl];
     // При входе новая фишка занимает вход, а уже стоящая там сдвигается вперёд.
     const waiting=P.find(y=>y!==x&&y.st==='toi'&&y.t===t&&y.s===0);
     if(waiting)advanceToilet(waiting);
     x.st='toi';x.t=t;x.s=0;
-    if(!SIM)G.stats[x.color].wc++;
+    if(!SIM)G.stats[owner(x.color)].wc++;
     log(`${nm(x.color)} входит в туалет`);
     fx('wc','ТУАЛЕТ');
   }
@@ -151,7 +177,7 @@ function climb(x){
 }
 function apply(m,d){
   const x=m.pc,c=x.color;
-  if(m.k==='enter'){x.st='ring';x.p=0;G.placed=true;log(`${nm(c)} выставляет фишку`);fx('enter');eat(START[c],x)}
+  if(m.k==='enter'){x.st='ring';x.p=0;G.placed=c;log(`${nm(c)} выставляет фишку`);fx('enter');eat(START[c],x)}
   else if(m.k==='unpit'){x.st='off';log(`${nm(c)}: фишка выбралась из ямы`);fx('enter')}
   else if(m.k==='home'){
     x.p+=d;x.st='home';log(`${nm(c)}: фишка в доме`);fx('home','В ДОМЕ!');
@@ -198,20 +224,50 @@ function aiChoose(){
 /* ===== ход игры ===== */
 const clone=l=>l.map(x=>({...x}));
 const newStats=()=>({rolls:0,moves:0,steps:0,eats:0,eaten:0,flights:0,wc:0,doubles:0,sixes:0});
-function snapshot(){return{P:clone(P),cur:G.cur,phase:G.phase,queue:[...G.queue],dice:[...G.dice],dbl:G.dbl,ate:G.ate,placed:G.placed,logn:G.log.length,fn:G.frames.length,stats:JSON.stringify(G.stats),turns:G.turns,lap:JSON.stringify(G.lap)}}
+function snapshot(){return{P:clone(P),cur:G.cur,phase:G.phase,queue:[...G.queue],dice:[...G.dice],dbl:G.dbl,ate:G.ate,placed:G.placed,declined:[...G.declined],logn:G.log.length,fn:G.frames.length,stats:JSON.stringify(G.stats),turns:G.turns,lap:JSON.stringify(G.lap)}}
 function recFrame(desc){if(G.online)return;G.frames.push({P:clone(P),cur:G.cur,dice:[...G.dice],d:desc,idx:G.lastIdx})}
-/* Создаёт новую партию: фишки, состояние, жеребьёвка. Ничего не рисует. */
-function newGame(pair,ai,names,noLap,online){
-  P=[];for(const c of pair)for(let i=0;i<4;i++)P.push({color:c,st:'off',p:0,t:0,s:0});
-  G={v:4,pl:pair,ai:ai||null,names,noLap:!!noLap,online:!!online,cur:0,phase:'roll',queue:[],dbl:false,ate:false,placed:false,dice:[],opts:[],log:[],logN:0,win:null,
-     stuck:false,forced:false,lap:{},askLap:[],lastIdx:-1,frames:[],turns:0,t0:Date.now(),t1:0,stats:{[pair[0]]:newStats(),[pair[1]]:newStats()}};
-  let a,b;do{a=die()+die();b=die()+die();log(`Жеребьёвка: ${nm(pair[0])} ${a}, ${nm(pair[1])} ${b}`)}while(a===b);
-  G.cur=a>b?0:1;log(`Первым ходит: ${nm(col())}`);recFrame('Начало партии');
+function newGame(pair,ai,names,noLap,online,{groups=pair.map(c=>[c]),starter,series,mode}={}){
+  P=groups.flatMap(colors=>colors.flatMap(color=>Array.from({length:4},()=>({color,st:'off',p:0,t:0,s:0}))));
+  hist=[];
+  G={v:4,pl:pair,teams:Object.fromEntries(groups.map(colors=>[colors[0],colors])),mode,ai:ai||null,names,noLap:!!noLap,online:!!online,
+     cur:0,phase:'draw',queue:[],dbl:false,ate:false,placed:null,declined:[],dice:[],opts:[],log:[],logN:0,win:null,
+     stuck:false,forced:false,lap:{},askLap:[],lastIdx:-1,frames:[],turns:0,t0:Date.now(),t1:0,
+     stats:Object.fromEntries(pair.map(c=>[c,newStats()])),
+     series:series??Object.fromEntries(pair.map(c=>[c,0])),
+     draw:starter?null:{eligible:[...pair],rolls:{},round:1}};
+  if(starter)beginTurns(starter);
+  else recFrame('Начало жеребьёвки');
+}
+function beginTurns(starter){
+  G.cur=G.pl.indexOf(starter);
+  G.phase='roll';G.dice=[];G.t0=Date.now();
+  log(`Первым ходит: ${nm(starter)}`);recFrame('Начало партии');
+}
+function drawDice(){
+  const p=col(),dice=[die(),die()];
+  const {eligible,rolls}=G.draw;
+  rolls[p]=dice;G.dice=dice;
+  log(`Жеребьёвка: ${nm(p)} бросил ${dice.join(' и ')}`);
+  recFrame(G.log[0]);
+  const next=eligible.find(c=>!rolls[c]);
+  if(next){G.cur=G.pl.indexOf(next);return}
+  const sum=c=>rolls[c][0]+rolls[c][1];
+  const high=Math.max(...eligible.map(sum));
+  const leaders=eligible.filter(c=>sum(c)===high);
+  if(leaders.length===1){beginTurns(leaders[0]);return}
+  log(`Равная сумма ${high}. Перебрасывают: ${leaders.map(nm).join(', ')}`);
+  G.draw={eligible:leaders,rolls:{},round:G.draw.round+1};
+  G.cur=G.pl.indexOf(leaders[0]);G.dice=[];
+}
+function finishGame(winner){
+  G.win=winner;G.phase='over';G.t1=Date.now();G.stuck=false;G.opts=[];
+  G.series[winner]++;
 }
 /* Бросок кубиков (после анимации на экране или сразу на сервере). */
 function rollDice(){
+  G.draw=null;
   const a=die(),b=die(),s=G.stats[col()];
-  G.dice=[Math.max(a,b),Math.min(a,b)];G.queue=[...G.dice];G.dbl=a===b;G.ate=false;G.placed=false;G.lap={};G.phase='play';
+  G.dice=[Math.max(a,b),Math.min(a,b)];G.queue=[...G.dice];G.dbl=a===b;G.ate=false;G.placed=null;G.lap={};G.declined=[];G.phase='play';
   s.rolls++;G.turns++;if(a===b)s.doubles++;s.sixes+=(a===6)+(b===6);
   hist=G.ai?hist.filter(h=>h.turns>=G.turns-1):[];
   log(`${nm(col())} бросил ${a} и ${b}`);recFrame(`${nm(col())} бросил ${a} и ${b}`);step();
@@ -226,25 +282,42 @@ function step(){
   if(und.length&&isAI(col()))und.forEach(i=>{G.lap[i]=aiLapChoice(i,d)});
   // Каждый кубик разыгрывается отдельно. Не отбрасываем допустимый ход
   // текущим кубиком только потому, что после него второй кубик может стать неиграбельным.
-  const ms=moves(col(),d,!isAI(col()));
+  const ms=turnMoves(d,!isAI(col()));
   G.opts=ms;
   if(!ms.length){G.stuck=true;log(`${nm(col())}: ${d} сыграть нельзя`);fx(null,'НЕТ ХОДОВ')}
   render();
 }
+function takeDie(){
+  G.declined=[];
+  return G.queue.shift();
+}
+function declineLap(i){
+  if(!G.online)hist.push(snapshot());
+  G.declined.push(i);
+  const d=G.queue[0];
+  G.opts=turnMoves(d,true);
+  if(G.opts.length){render();return}
+  takeDie();
+  log(`${nm(col())}: пропускает ${d} (отказ от второго круга)`);
+  recFrame(`${nm(col())} пропускает ${d}`);
+  step();
+}
 function play(m,byAI){
   if(!G.online)hist.push(snapshot());G.aiPaused=false;
-  const d=G.queue.shift(),x=m.pc,c=col(),n0=G.log.length;
+  const d=takeDie(),x=m.pc,c=col(),n0=G.log.length;
   G.opts=[];apply(m,d);G.lastIdx=P.indexOf(x);
   G.stats[c].moves++;if(m.k==='step')G.stats[c].steps+=d;
   const lines=G.log.slice(0,G.log.length-n0).reverse().join('; ');
   recFrame(`${nm(c)} · ${d}${lines?' — '+lines:''}`);
-  if(P.filter(y=>y.color===c).every(y=>y.st==='home')){
-    G.win=c;G.phase='over';G.t1=Date.now();log(`Победа: ${nm(c)}!`);fx('win','ПОБЕДА!');render();return}
+  if(P.filter(y=>owner(y.color)===c).every(y=>y.st==='home')){
+    finishGame(c);log(`Победа: ${nm(c)}!`);fx('win','ПОБЕДА!');render();return}
   step();
 }
 function endTurn(){
   const extra=G.dbl||G.ate;
   if(extra){log(`${nm(col())} ходит ещё раз (${[G.dbl&&'дубль',G.ate&&'съедание'].filter(Boolean).join(' и ')})`);fx('home','ЕЩЁ ХОД!')}
-  else G.cur^=1;
+  else G.cur=(G.cur+1)%G.pl.length;
   G.phase='roll';G.opts=[];render();
 }
+
+if(typeof module!=='undefined')module.exports={MODES};

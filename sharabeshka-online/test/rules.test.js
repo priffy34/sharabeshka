@@ -133,3 +133,71 @@ test('а когда жёлтый сам съедает красную своим
   assert.equal(ST(e).P[4].st,'pit');
   assert.equal(e._eval('G.ate'),true);
 });
+
+test('два выхода: свои цвета блокируют клетку, а чужой цвет можно съесть',()=>{
+  const e=createEngine(['yellow','blue'],{},true,{groups:[['yellow','red'],['blue','green']],starter:'yellow'});
+  e._eval(`
+    Object.assign(P[4],{st:'ring',p:0});
+    Object.assign(P[0],{st:'ring',p:23});
+    Object.assign(P[8],{st:'ring',p:13});
+    G.queue=[1];G.phase='play';step();
+  `);
+  assert.ok(!ST(e).G.opts.some(o=>o.i===0),'красная фишка блокирует жёлтую');
+  assert.equal(e.move('yellow',8,'default'),'bad');
+  assert.equal(e.move('yellow',4,'default'),'');
+  assert.equal(ST(e).P[8].st,'pit');
+  assert.equal(ST(e).G.stats.yellow.eats,1);
+  assert.equal(ST(e).G.pl[ST(e).G.cur],'yellow','съедание красной фишкой даёт игроку ещё ход');
+});
+
+test('два выхода: союзный цвет блокирует полёт и выход из туалета',()=>{
+  const e=createEngine(['yellow','blue'],{},true,{groups:[['yellow','red'],['blue','green']],starter:'yellow'});
+  e._eval(`
+    Object.assign(P[0],{st:'ring',p:1});
+    Object.assign(P[4],{st:'ring',p:34});
+    Object.assign(P[1],{st:'toi',t:0,s:2,p:39});
+    Object.assign(P[5],{st:'ring',p:18});
+  `);
+  assert.ok(!e._eval('moves("yellow",1,true).some(o=>o.pc===P[0])'));
+  assert.ok(!e._eval('moves("yellow",6,true).some(o=>o.pc===P[1])'));
+});
+
+test('два выхода: второй круг учитывает настройку комнаты для второго цвета',()=>{
+  for(const noLap of [false,true]){
+    const e=createEngine(['yellow','blue'],{},noLap,{groups:[['yellow','red'],['blue','green']],starter:'yellow'});
+    e._eval("Object.assign(P[4],{st:'ring',p:48});G.phase='play';G.queue=[5];step();");
+    assert.equal(ST(e).G.opts.some(o=>o.i===4&&o.lap),!noLap);
+  }
+});
+
+test('два выхода: дублем 6 и 6 можно выставить зелёную и затем синюю',()=>{
+  const e=createEngine(['yellow','blue'],{},false,{groups:[['yellow','red'],['blue','green']],starter:'blue'});
+  e._eval("globalThis.Math=Object.create(Math);Math.random=()=>.95;");
+  assert.equal(e.roll('blue'),'');
+  assert.equal(e.move('blue',12,'default'),'');
+  assert.deepEqual(ST(e).G.queue,[6]);
+  assert.ok(ST(e).G.opts.some(o=>o.i===8&&o.k==='enter'));
+  assert.ok(!ST(e).G.opts.some(o=>o.i>=12&&o.k==='enter'));
+  assert.equal(e.move('blue',8,'default'),'');
+  assert.equal(ST(e).P[8].st,'ring');
+  assert.equal(ST(e).P[12].st,'ring');
+  assert.equal(e.current(),'blue','дубль по-прежнему даёт ещё ход');
+});
+
+test('отказы от круга переживают пересчёт ходов и действуют до следующего кубика',()=>{
+  const e=createEngine(['yellow','blue'],{},false,{groups:[['yellow','red'],['blue','green']],starter:'yellow'});
+  e._eval(`
+    Object.assign(P[0],{st:'ring',p:48});
+    Object.assign(P[4],{st:'ring',p:48});
+    Object.assign(P[5],{st:'ring',p:10});
+    G.phase='play';G.dice=[5,5];G.queue=[5,5];step();
+  `);
+  assert.equal(e.move('yellow',0,'decline'),'');
+  assert.equal(e.move('yellow',4,'decline'),'');
+  e._eval('step();');
+  assert.deepEqual(ST(e).G.opts.map(o=>o.i),[5]);
+  assert.equal(e.move('yellow',5,'default'),'');
+  assert.deepEqual(ST(e).G.queue,[5]);
+  assert.ok(ST(e).G.opts.some(o=>o.i===0&&o.lap));
+  assert.ok(ST(e).G.opts.some(o=>o.i===4&&o.lap));
+});
