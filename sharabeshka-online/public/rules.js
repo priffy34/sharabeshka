@@ -145,7 +145,7 @@ function landing(x){
   const cl=cell(x);eat(cl,x);
   if(FL[cl]!==undefined){
     const c2=FL[cl],o=ringAt(c2,x);
-    if(!(o&&allied(o.color,x.color))){eat(c2,x);x.p+=mod(c2-cl+24,N)-24;if(!SIM)G.stats[owner(x.color)].flights++;log(`${nm(x.color)}: полёт ${FLID[cl]}`);fx('fly','ПОЛЁТ!')}
+    if(!(o&&allied(o.color,x.color))){eat(c2,x);x.p+=mod(c2-cl+24,N)-24;if(!SIM)G.stats[owner(x.color)].flights++;log(`${nm(x.color)}: полёт ${FLID[cl]}`);fx('fly','ПОЛЁТ!',{i:P.indexOf(x),from:cl,to:c2})}
   }else if(TOI[cl]!==undefined){
     const t=TOI[cl];
     // При входе новая фишка занимает вход, а уже стоящая там сдвигается вперёд.

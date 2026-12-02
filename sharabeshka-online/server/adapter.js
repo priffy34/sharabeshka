@@ -4,7 +4,12 @@
    Снаружи доступны только функции api_*, и каждая возвращает строку. */
 let EVQ=[];
 function render(){}                                           // рисовать на сервере нечего
-function fx(kind,text){if(SIM)return;EVQ.push([kind||'',text||''])}   // звуки/надписи уйдут клиентам
+function fx(kind,text,detail){
+  if(SIM)return;
+  const event=[kind||'',text||''];
+  if(detail)event.push(detail);
+  EVQ.push(event);
+}
 
 function api_new(pair,names,noLap,options){newGame(pair,null,names,noLap,true,options);EVQ=[]}
 

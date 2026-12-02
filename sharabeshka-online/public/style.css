@@ -25,12 +25,27 @@
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
+  isolation: isolate;
   min-height: 100dvh;
   padding: max(var(--page-y), env(safe-area-inset-top)) max(var(--page-x), env(safe-area-inset-right))
     max(var(--page-y), env(safe-area-inset-bottom)) max(var(--page-x), env(safe-area-inset-left));
   background: radial-gradient(ellipse at 50% 0%, #31271c 0%, transparent 64%), var(--bg);
   color: var(--fg);
   font: 15px/1.45 Manrope, system-ui, sans-serif;
+}
+#table-light {
+  position: fixed;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: min(60vh, 550px);
+  margin-inline: auto;
+  width: min(100%, 950px);
+  opacity: .55;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 32%,
+    color-mix(in srgb, var(--turn-light, #eab76b) 28%, transparent), transparent 68%);
 }
 
 h1, h2, p { margin: 0; }
@@ -217,7 +232,7 @@ summary::marker { color: var(--gold); }
 #series span { overflow-wrap: anywhere; }
 .score-player .colorDots { margin-inline-end: 2px; vertical-align: .05em; }
 .score-player .colorDots i { width: 7px; height: 7px; }
-#series b { color: var(--fg); font-variant-numeric: tabular-nums; margin-inline-start: 2px; }
+#series b { display: inline-block; color: var(--fg); font-variant-numeric: tabular-nums; margin-inline-start: 2px; }
 #control { display: grid; gap: 8px; }
 .turn-actions { display: flex; align-items: center; gap: 8px; min-height: var(--target); }
 .turn-actions:has(#dice:empty):has(#roll[hidden]) { display: none; }
@@ -245,17 +260,15 @@ summary::marker { color: var(--gold); }
 .die.cur { outline: 2px solid var(--gold-light); outline-offset: 1px; }
 .die.done { opacity: .46; }
 .die.rolling { animation: toss .42s ease-in-out; }
-.die.rolling + .die { animation-direction: reverse; }
-.die.rolling::after {
-  content: "?";
-  grid-area: 1 / 1 / -1 / -1;
-  place-self: center;
-  color: #806b4e;
-  font-weight: 800;
-}
+.die.rolling + .die { --spin: -1; }
+.die.rolling i { place-self: center; width: 6px; aspect-ratio: 1; background: #594733; border-radius: 50%; }
+.die.rolling i:nth-child(2) { grid-area: 2 / 2; }
+.die.rolling i:nth-child(3) { grid-area: 3 / 3; }
 @keyframes toss {
-  25% { transform: translateY(-5px) rotate(15deg); }
-  60% { transform: translateY(-2px) rotate(-12deg); }
+  0% { transform: translateY(-13px) rotate(calc(-32deg * var(--spin, 1))); }
+  46% { transform: translateY(2px) rotate(calc(15deg * var(--spin, 1))) scale(1.09, .91); }
+  70% { transform: translateY(-4px) rotate(calc(-7deg * var(--spin, 1))); }
+  100% { transform: none; }
 }
 #hint, #netstat { color: var(--mut); font-size: 13px; overflow-wrap: anywhere; }
 #hint { min-height: 2lh; }
@@ -275,8 +288,7 @@ summary::marker { color: var(--gold); }
 .vctl button { padding-inline: 3px; }
 .vctl input { width: 100%; min-width: 0; accent-color: var(--gold); }
 
-.pc { cursor: default; transition: transform .24s ease; -webkit-tap-highlight-color: transparent; }
-.pc.init { transition: none; }
+.pc { cursor: default; -webkit-tap-highlight-color: transparent; }
 .pc.sel { cursor: pointer; }
 .pc .ring { display: none; fill: none; stroke: #fff; stroke-width: 3; pointer-events: none; }
 .pc.sel .ring { display: block; animation: piece-pulse 1s infinite; }
@@ -302,8 +314,6 @@ summary::marker { color: var(--gold); }
   pointer-events: none;
   opacity: 0;
 }
-#toast.show { animation: toast 1s ease-out; }
-@keyframes toast { 16%, 70% { opacity: 1; } 100% { opacity: 0; } }
 
 /* Дополнительные сведения и диалоги */
 #match-details { padding-block: 0; }
@@ -392,12 +402,10 @@ dialog li b { color: var(--gold-light); }
   #game { --side: clamp(245px, 37vw, 335px); }
 }
 @media (pointer: coarse) {
-  .pc { transition-duration: .16s; }
   .pc.sel .ring { animation: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .pc { transition: none; }
   .die.rolling { animation: none; }
   .pc.sel .ring { animation: none; }
-  #toast.show { animation-timing-function: step-end; }
+  #table-light { transform: none !important; }
 }

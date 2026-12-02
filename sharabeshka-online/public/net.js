@@ -108,7 +108,7 @@ const net=(()=>{
       return backToMenu(mine?'':'Игрок вышел, комната закрыта.');
     }
     if(!m.game){renderLobby();show('lobby');updateNet();return}
-    const g=m.game;
+    const g=m.game,previous=newRound&&built&&G?.win?P:null;
     if(newRound){
       frames=[];prevLogN=0;V=null;routePending=null;
       $('routeChoice').close();$('stats').hidden=true;$('drawPanel').open=false;
@@ -123,10 +123,10 @@ const net=(()=>{
       frames.push({P:clone(P),cur:G.cur,dice:[...G.dice],d:G.log.slice(0,n).reverse().join('; ')||(G.phase==='draw'?'Начало жеребьёвки':'Начало партии'),idx:G.lastIdx});
       prevLogN=G.logN;
     }
-    (m.ev||[]).forEach(([k,t])=>{if(k&&SND[k])SND[k]();if(t)toast(t)});
+    if(advanced)(m.ev||[]).forEach(([k,t,detail])=>fx(k,t,detail));
     if(V!==null)V=Math.min(V,frames.length-1);
     show('game');
-    if(!built||newRound){built=true;V=null;buildBoard();render();unInit()}else render();
+    if(!built||newRound){built=true;V=null;buildBoard(previous);render()}else render();
     updateNet();
   }
 

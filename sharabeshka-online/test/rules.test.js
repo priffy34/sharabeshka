@@ -12,6 +12,14 @@ function setup(noLap,pieces,dice){
 }
 const ST=e=>e.state();
 
+test('полёт передаёт фишку и две клетки для анимации',()=>{
+  const e=setup(false,{0:{st:'ring',p:1}},[1]);
+  assert.equal(e.move('yellow',0,'default'),'');
+  assert.deepEqual(e.events().find(([kind])=>kind==='fly'),
+    ['fly','ПОЛЁТ!',{i:0,from:8,to:16}]);
+  assert.equal(ST(e).P[0].p,10);
+});
+
 test('5 и 4: отказ от второго круга пятёркой, затем четвёрка — домой',()=>{
   // Жёлтая фишка стоит на своей клетке «6» (p=48): пятёркой в дом нельзя, можно только на второй круг; четвёркой — в дом.
   const e=setup(false,{0:{st:'ring',p:48}},[5,4]);
