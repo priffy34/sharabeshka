@@ -40,18 +40,41 @@ const SND={
 };
 const canAnimate=()=>!reducedMotion.matches&&!document.hidden;
 const tableLight=$('table-light');
-const pointerLight=matchMedia('(hover: hover) and (pointer: fine)');
+const pointerLight=matchMedia('(any-hover: hover) and (any-pointer: fine)');
 let lightFrame=0,lightX=0,lightY=0;
 document.addEventListener('pointermove',event=>{
   if(event.pointerType!=='mouse'||!pointerLight.matches||!canAnimate())return;
-  lightX=(event.clientX-innerWidth/2)*.28;
-  lightY=(event.clientY-innerHeight/2)*.24;
+  lightX=event.clientX;
+  lightY=event.clientY;
   if(lightFrame)return;
   lightFrame=requestAnimationFrame(()=>{
     lightFrame=0;
-    tableLight.style.transform=`translate3d(${lightX}px, ${lightY}px, 0)`;
+    tableLight.style.setProperty('--light-position',`translate3d(${lightX}px, ${lightY}px, 0)`);
   });
 },{passive:true});
+function closeDialog(dialog){
+  if(!dialog.open||dialog.hasAttribute('data-closing'))return Promise.resolve();
+  if(!canAnimate()){dialog.close();return Promise.resolve()}
+  dialog.setAttribute('data-closing','');
+  return new Promise(resolve=>{
+    const finish=()=>{
+      clearTimeout(fallback);
+      dialog.removeEventListener('animationend',onEnd);
+      if(dialog.open)dialog.close();
+      dialog.removeAttribute('data-closing');
+      resolve();
+    };
+    const onEnd=event=>{if(event.target===dialog&&event.animationName==='interface-dialog-out')finish()};
+    const fallback=setTimeout(finish,230);
+    dialog.addEventListener('animationend',onEnd);
+  });
+}
+document.addEventListener('cancel',event=>{
+  if(event.target.tagName!=='DIALOG')return;
+  event.preventDefault();
+  if(event.target.id==='routeChoice')routePending=null;
+  closeDialog(event.target);
+},true);
 function flashTableLight(){
   if(!canAnimate())return;
   tableLight.getAnimations().forEach(animation=>animation.cancel());
@@ -120,7 +143,7 @@ function askUndoPermission(requester,opp){
     (last?`<br><small>${esc(last.d)}</small>`:'');
   return new Promise(res=>{
     const d=$('undoAsk');let done=false;
-    const fin=v=>{if(done)return;done=true;d.removeEventListener('close',onClose);d.close();res(v)};
+    const fin=v=>{if(done)return;done=true;d.removeEventListener('close',onClose);closeDialog(d).then(()=>res(v))};
     const onClose=()=>fin(false);               // Esc = отказ
     $('undoYes').onclick=()=>fin(true);$('undoNo').onclick=()=>fin(false);
     d.addEventListener('close',onClose);d.showModal();
@@ -151,7 +174,7 @@ async function undo(){
 }
 function toSetup(){
   if(ONLINE){if(G&&!confirm('Выйти и закрыть комнату для всех игроков?'))return;net.leave()}
-  clearTimeout(timer);routePending=null;$('routeChoice').close();G=null;V=null;show('setup');refreshCont()
+  clearTimeout(timer);routePending=null;closeDialog($('routeChoice'));G=null;V=null;show('setup');refreshCont()
 }
 function schedule(){
   clearTimeout(timer);
@@ -569,6 +592,7 @@ function go(){
 /* ===== события ===== */
 document.addEventListener('click',e=>{
   const t=e.target;
+  if(t.closest('dialog[data-closing]'))return;
   const setup=t.closest('[data-setup]');
   if(setup){
     const mode=setup.getAttribute('aria-expanded')==='true'?null:setup.dataset.setup;
@@ -592,7 +616,7 @@ document.addEventListener('click',e=>{
     const choice=routePending,kind=routeButton.id==='routeHome'?'home':'step';
     const m=kind==='home'?choice.home:choice.lap;
     const {i}=choice;
-    routePending=null;$('routeChoice').close();
+    routePending=null;closeDialog($('routeChoice'));
     if(ONLINE){net.send({t:'move',i,choice:kind==='step'?'lap':(m?'home':'decline')});return}
     if(kind==='home'&&!m)return declineLap(i);
     if(i>=0)G.lap[i]=kind==='step';
@@ -600,11 +624,11 @@ document.addEventListener('click',e=>{
   }
   if(t.id==='lapYes')return answerLap(true);
   if(t.id==='lapNo')return answerLap(false);
-  if(t.id==='routeCancel'){routePending=null;$('routeChoice').close();return}
+  if(t.id==='routeCancel'){routePending=null;return closeDialog($('routeChoice'))}
   if(t.id==='back')return show('setup');
   if(t.id==='cont')return resume();
   if(t.id==='rulesbtn'||t.id==='rulesbtn2')return $('rules').showModal();
-  if(t.id==='rulesclose')return $('rules').close();
+  if(t.id==='rulesclose')return closeDialog($('rules'));
   if(t.id==='mute'){muted=!muted;try{localStorage.setItem('shar-mute',muted?'1':'0')}catch(e){}return G&&render()}
   if(!G)return;
   if(t.id==='newgame')return toSetup();

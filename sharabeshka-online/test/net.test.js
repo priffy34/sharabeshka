@@ -149,11 +149,14 @@ test('кубики бросает сервер: чужой бросок откл
   // клиент пытается подсунуть свои кубики — поле игнорируется
   const ok=await post('/api/action',{code,token:first.t,aid:aid(),v:s.v,t:'roll',dice:[6,6]});
   assert.ok(ok.ok);
-  const a=await A.until(x=>x.v>s.v),b=await B.until(x=>x.v>s.v);
+  const rolled=async client=>{
+    await client.until(x=>x.v>=s.v+1);
+    return client.msgs.find(([name,message])=>name==='state'&&message.v===s.v+1)[1];
+  };
+  const [a,b]=await Promise.all([rolled(A),rolled(B)]);
   assert.deepEqual(a.game,b.game);
   assert.equal(a.game.G.dice.length,2);
-  for(const client of [A,B]){
-    const message=client.msgs.find(([n,m])=>n==='state'&&m.v===s.v+1)[1];
+  for(const message of [a,b]){
     assert.deepEqual(message.ev.find(e=>e[0]==='roll'),['roll','',message.game.G.dice]);
   }
   A.stop();B.stop();

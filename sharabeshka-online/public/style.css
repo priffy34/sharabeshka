@@ -38,14 +38,14 @@ body {
   z-index: -1;
   top: 0;
   left: 0;
-  right: 0;
-  height: min(60vh, 550px);
-  margin-inline: auto;
-  width: min(100%, 950px);
+  height: min(66vh, 610px);
+  width: min(96vw, 870px);
   opacity: .55;
   pointer-events: none;
-  background: radial-gradient(ellipse at 50% 32%,
-    color-mix(in srgb, var(--turn-light, #eab76b) 28%, transparent), transparent 68%);
+  transform: var(--light-position, translate3d(50vw, 38vh, 0)) translate(-50%, -50%);
+  background: radial-gradient(ellipse closest-side,
+    color-mix(in srgb, var(--turn-light, #eab76b) 40%, transparent),
+    color-mix(in srgb, var(--turn-light, #eab76b) 15%, transparent) 55%, transparent);
 }
 
 h1, h2, p { margin: 0; }
@@ -420,6 +420,8 @@ dialog li b { color: var(--gold-light); }
   }
   dialog[open] { animation: interface-dialog .23s cubic-bezier(.2,.8,.25,1) both; }
   dialog[open]::backdrop { animation: interface-fade .18s ease-out both; }
+  dialog[open][data-closing] { pointer-events: none; animation: interface-dialog-out .16s ease-in both; }
+  dialog[open][data-closing]::backdrop { animation: interface-fade .16s ease-in reverse both; }
   button { transition: transform .13s ease-out, border-color .16s ease-out; }
   button:active:not(:disabled) { transform: scale(.975); transition-duration: .06s; }
 }
@@ -435,9 +437,12 @@ dialog li b { color: var(--gold-light); }
   from { opacity: 0; transform: translateY(6px) scale(.98); }
   to { opacity: 1; transform: none; }
 }
+@keyframes interface-dialog-out {
+  to { opacity: 0; transform: translateY(6px) scale(.98); }
+}
 @keyframes interface-fade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .die.rolling { animation: none; }
   .pc.sel .ring { animation: none; }
-  #table-light { transform: none !important; }
+  #table-light { --light-position: translate3d(50vw, 38vh, 0) !important; }
 }

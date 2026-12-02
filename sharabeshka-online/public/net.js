@@ -36,7 +36,7 @@ const net=(()=>{
     if(!keepUI){clearSess();ONLINE=false;updateNet()}
   }
   function backToMenu(msg){
-    stop();routePending=null;$('routeChoice').close();G=null;V=null;show('setup');refreshCont();setErr(msg||'');
+    stop();routePending=null;closeDialog($('routeChoice'));G=null;V=null;show('setup');refreshCont();setErr(msg||'');
   }
   function leave(){
     const s=sess;
@@ -91,7 +91,7 @@ const net=(()=>{
     const advanced=m.v>lastV;
     const newRound=room?.round!==m.room.round;
     const lobbySize=room?.players.length||0;
-    if(advanced&&routePending){routePending=null;$('routeChoice').close()}
+    if(advanced&&routePending){routePending=null;closeDialog($('routeChoice'))}
     if(advanced){
       clearTimeout(rollTimer);rollTimer=0;rolledDice=null;
       const event=m.ev?.find(([kind])=>kind==='roll');
@@ -113,7 +113,7 @@ const net=(()=>{
     const g=m.game,previous=newRound&&built&&G?.win?P:null;
     if(newRound){
       frames=[];prevLogN=0;V=null;routePending=null;
-      $('routeChoice').close();$('stats').hidden=true;$('drawPanel').open=false;
+      closeDialog($('routeChoice'));$('stats').hidden=true;$('drawPanel').open=false;
     }
     ONLINE=true;P=g.P;
     G={...g.G,ai:null,online:true,me:room.players[room.me].color,meSlot:room.me,rematch:room.rematch,
