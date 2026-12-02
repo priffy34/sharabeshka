@@ -366,7 +366,16 @@ function render(){
     `<span class="modetag">${lapLabel(G.noLap)}</span>`;
   $('series').innerHTML='<span>Счёт</span>'+G.pl.map(c=>`<span class="score-player">${colorDots(colorsOf(c))} ${esc(nm(c))} <b data-score="${c}">${G.series[c]}</b></span>`).join('');
   const light=HEX[G.win||col()];
-  if(tableLight.style.getPropertyValue('--turn-light')!==light)tableLight.style.setProperty('--turn-light',light);
+  if(tableLight.style.getPropertyValue('--turn-light')!==light){
+    tableLight.style.setProperty('--turn-light',light);
+    if(canAnimate()){
+      const accent=$('turn-flash');
+      accent.style.setProperty('--active-color',light);
+      accent.getAnimations().forEach(animation=>animation.cancel());
+      accent.animate([{opacity:0,transform:'scaleX(.22)'},{opacity:.9,offset:.36},{opacity:0,transform:'scaleX(1)'}],
+        {duration:420,easing:'ease-out'});
+    }
+  }
   if(G.win&&paintedWinner!==G.win){
     paintedWinner=G.win;
     if(canAnimate()){

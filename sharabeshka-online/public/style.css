@@ -224,7 +224,16 @@ summary::marker { color: var(--gold); }
 }
 #svgbox svg { display: block; width: 100%; height: auto; }
 #game-status, #control { padding: clamp(9px, 1.4vw, 16px); }
-#game-status { display: grid; gap: 6px; }
+#game-status { position: relative; display: grid; gap: 6px; }
+#turn-flash {
+  position: absolute;
+  inset: auto 12px 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--active-color), transparent);
+  transform-origin: center;
+  opacity: 0;
+  pointer-events: none;
+}
 #turn { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: clamp(15px, 2vw, 19px); font-weight: 800; overflow-wrap: anywhere; }
 .turn-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .modetag { color: var(--mut); font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 99px; border: 1px solid var(--line); }
@@ -401,6 +410,32 @@ dialog li b { color: var(--gold-light); }
 @media (pointer: coarse) {
   .pc.sel .ring { animation: none; }
 }
+@media (prefers-reduced-motion: no-preference) {
+  .screen-card, .match-layout {
+    animation: interface-arrive .28s cubic-bezier(.22,.75,.22,1) both;
+  }
+  .setup-options, #setup-settings > .seg, .lp.joined,
+  #match-details[open] .match-details-content, #drawPanel[open] #drawResults {
+    animation: interface-reveal .19s ease-out both;
+  }
+  dialog[open] { animation: interface-dialog .23s cubic-bezier(.2,.8,.25,1) both; }
+  dialog[open]::backdrop { animation: interface-fade .18s ease-out both; }
+  button { transition: transform .13s ease-out, border-color .16s ease-out; }
+  button:active:not(:disabled) { transform: scale(.975); transition-duration: .06s; }
+}
+@keyframes interface-arrive {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes interface-reveal {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes interface-dialog {
+  from { opacity: 0; transform: translateY(6px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes interface-fade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .die.rolling { animation: none; }
   .pc.sel .ring { animation: none; }

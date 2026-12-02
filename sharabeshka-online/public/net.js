@@ -22,6 +22,7 @@ const net=(()=>{
 
   function open(s){
     stop(true);sess=s;saveSess(s);setErr('');
+    $('lcopy').textContent='Скопировать ссылку для игроков';
     es=new EventSource('/events?code='+s.code+'&token='+s.token);
     es.addEventListener('state',e=>{linkUp=true;onState(JSON.parse(e.data))});
     es.addEventListener('gone',()=>{backToMenu('Комната больше не существует (она могла устареть, или сервер перезапускался).')});
@@ -89,6 +90,7 @@ const net=(()=>{
     if(m.v<lastV)return;                  // устаревшее сообщение
     const advanced=m.v>lastV;
     const newRound=room?.round!==m.room.round;
+    const lobbySize=room?.players.length||0;
     if(advanced&&routePending){routePending=null;$('routeChoice').close()}
     if(advanced){
       clearTimeout(rollTimer);rollTimer=0;rolledDice=null;
@@ -107,7 +109,7 @@ const net=(()=>{
       const mine=room.closedBy===room.me;
       return backToMenu(mine?'':'Игрок вышел, комната закрыта.');
     }
-    if(!m.game){renderLobby();show('lobby');updateNet();return}
+    if(!m.game){renderLobby(lobbySize);show('lobby');updateNet();return}
     const g=m.game,previous=newRound&&built&&G?.win?P:null;
     if(newRound){
       frames=[];prevLogN=0;V=null;routePending=null;
@@ -130,12 +132,12 @@ const net=(()=>{
     updateNet();
   }
 
-  function renderLobby(){
+  function renderLobby(previousSize){
     $('lcode').textContent=room.code;
     $('lmode').textContent=MODE_LABELS[room.mode]+' · '+lapLabel(room.noLap);
     $('lplayers').innerHTML=room.groups.map((colors,i)=>{
       const p=room.players[i];
-      return `<div class="lp${p?' in':''}" style="--c:${HEX[colors[0]]}"><div class="colorDots">${colorDots(colors)}</div><span>${p?esc(p.name)+(i===room.me?' · вы':''):'Свободное место'}</span><em>${p?(p.connected?'в сети':'не в сети'):''}</em></div>`}).join('');
+      return `<div class="lp${p?' in':''}${p&&i>=previousSize?' joined':''}" style="--c:${HEX[colors[0]]}"><div class="colorDots">${colorDots(colors)}</div><span>${p?esc(p.name)+(i===room.me?' · вы':''):'Свободное место'}</span><em>${p?(p.connected?'в сети':'не в сети'):''}</em></div>`}).join('');
     $('lstatus').textContent=`Подключились ${room.players.length} из ${room.groups.length}. Отправьте код или ссылку остальным игрокам.`;
   }
 
