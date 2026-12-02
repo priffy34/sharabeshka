@@ -55,14 +55,22 @@ function publicRoom(room,slot){
     rematch:[...room.rematch],noLap:room.noLap,me:slot,closedBy:room.closedBy,abandonSec:CFG.abandonSec,
     players:room.players.map(p=>({name:p.name,color:p.color,connected:!!p.conn,absent:p.conn||!p.lostAt?0:Math.floor((now()-p.lostAt)/1000)}))};
 }
-function sse(res,event,data){try{res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)}catch(e){}}
-function broadcast(room,ev){
-  const game=room.engine?room.engine.state():null;
-  room.players.forEach((p,slot)=>{if(p.conn)sse(p.conn,'state',{v:room.version,room:publicRoom(room,slot),game,ev:ev||[]})});
+function sse(res,event,json){try{res.write(`event: ${event}\ndata: ${json}\n\n`)}catch(e){}}
+function broadcast(room,eventsJSON='[]'){
+  if(!room.players.some(p=>p.conn))return;
+  // Состояние игры общее. Персональными остаются место игрока и данные комнаты.
+  if(room.broadcastState?.version!==room.version){
+    room.broadcastState={version:room.version,game:room.engine?.stateJSON()??'null'};
+  }
+  room.players.forEach((p,slot)=>{
+    if(!p.conn)return;
+    const roomJSON=JSON.stringify(publicRoom(room,slot));
+    sse(p.conn,'state',`{"v":${room.version},"room":${roomJSON},"game":${room.broadcastState.game},"ev":${eventsJSON}}`);
+  });
 }
 function startGame(room,starter){
   const names={};room.players.forEach(p=>{names[p.color]=p.name});
-  const series=room.engine?.state().G.series;
+  const series=room.engine?.series();
   room.engine=createEngine(room.players.map(p=>p.color),names,room.noLap,
     {groups:room.groups,mode:room.mode,starter,series});
   room.rematch.clear();room.round++;room.status='playing';
@@ -71,7 +79,7 @@ function afterEngine(room){
   room.lastActive=now();
   const w=room.engine.winner();
   if(w&&room.status==='playing'){room.status='over';room.finishedAt=now();room.overVersion=room.version}
-  broadcast(room,room.engine.events());
+  broadcast(room,room.engine.eventsJSON());
   pumpStuck(room);
   pumpAbsent(room);
 }
@@ -102,7 +110,7 @@ function closeRoom(room,bySlot){
   clearTimeout(room.stuckTimer);
   clearTimeout(room.absentTimer);
   room.status='closed';room.closedBy=bySlot;room.closedAt=now();
-  broadcast(room,[]);
+  broadcast(room);
   setTimeout(()=>room.players.forEach(p=>{if(p.conn){try{p.conn.end()}catch(e){}p.conn=null}}),500);
 }
 function dropRoom(room){
@@ -146,7 +154,7 @@ async function api(req,res,pathname){
     room.players.push({token:b.token,name:cleanName(b.name,`Игрок ${i+1}`),color:room.groups[i][0],conn:null,lostAt:now()});
     if(room.players.length===room.groups.length)startGame(room);
     room.version++;room.lastActive=now();
-    broadcast(room,[]);
+    broadcast(room);
     return json(res,200,{ok:true,code:room.code});
   }
 
@@ -165,6 +173,7 @@ async function api(req,res,pathname){
     if(typeof b.aid!=='string'||b.aid.length<8||b.aid.length>40)return json(res,400,{ok:false,err:'bad'});
     const actionId=slot+':'+b.aid;
     if(room.seen.includes(actionId))return json(res,200,{ok:true,dup:true});     // это действие уже выполнено
+    const started=performance.now();
     if(t==='rematch'){
       if(room.status!=='over')return json(res,409,{ok:false,err:'phase'});
       // Голоса в одной партии независимы, поэтому могут прийти с одной версией.
@@ -187,6 +196,7 @@ async function api(req,res,pathname){
     }
     room.seen.push(actionId);if(room.seen.length>100)room.seen.shift();
     room.version++;afterEngine(room);
+    res.setHeader('Server-Timing',`action;dur=${(performance.now()-started).toFixed(2)}`);
     return json(res,200,{ok:true});
   }
   return json(res,404,{ok:false,err:'bad'});
@@ -199,7 +209,7 @@ function events(req,res,url){
   res.write('retry: 2000\n\n');
   const room=okCode(code)&&okToken(token)?rooms.get(code):null;
   const slot=room?room.players.findIndex(p=>p.token===token):-1;
-  if(!room||slot<0){sse(res,'gone',{});return res.end()}
+  if(!room||slot<0){sse(res,'gone','{}');return res.end()}
   const p=room.players[slot];
   if(p.conn){try{p.conn.end()}catch(e){}}          // новая вкладка/подключение заменяет старое
   p.conn=res;p.lostAt=0;room.lastActive=now();
@@ -208,9 +218,9 @@ function events(req,res,url){
     clearInterval(beat);
     if(p.conn!==res||rooms.get(code)!==room)return;
     p.conn=null;p.lostAt=now();room.lastActive=now();
-    if(room.status!=='closed'){broadcast(room,[]);pumpAbsent(room)}
+    if(room.status!=='closed'){broadcast(room);pumpAbsent(room)}
   });
-  broadcast(room,[]);       // остальным — «соперник снова в сети», этому — полное состояние
+  broadcast(room);          // остальным — «соперник снова в сети», этому — полное состояние
   pumpAbsent(room);
 }
 
@@ -218,11 +228,29 @@ function events(req,res,url){
 function serveStatic(req,res,pathname){
   if(pathname==='/')pathname='/index.html';
   const file=path.normalize(path.join(PUBLIC,pathname));
-  if(!file.startsWith(PUBLIC+path.sep)||!MIME[path.extname(file)])return notFound(res);
-  fs.readFile(file,(e,data)=>{
-    if(e)return notFound(res);
-    res.writeHead(200,{'Content-Type':MIME[path.extname(file)],'Cache-Control':path.extname(file)==='.png'?'public, max-age=86400':'no-cache'});
-    res.end(data);
+  const ext=path.extname(file);
+  if(!file.startsWith(PUBLIC+path.sep)||!Object.hasOwn(MIME,ext))return notFound(res);
+  fs.stat(file,(error,stat)=>{
+    if(error||!stat.isFile())return notFound(res);
+    const tag=`"${stat.ino}-${stat.mtimeMs}-${stat.size}"`;
+    const headers={'Content-Type':MIME[ext],'Cache-Control':ext==='.png'?'public, max-age=86400':'no-cache',ETag:`W/${tag}`};
+    const cached=req.headers['if-none-match']?.split(',').some(value=>{
+      const candidate=value.trim();
+      return candidate==='*'||candidate.replace(/^W\//,'')===tag;
+    });
+    if(cached){
+      res.writeHead(304,headers);
+      return res.end();
+    }
+    if(req.method==='HEAD'){
+      res.writeHead(200,{...headers,'Content-Length':stat.size});
+      return res.end();
+    }
+    fs.readFile(file,(error,data)=>{
+      if(error)return notFound(res);
+      res.writeHead(200,{...headers,'Content-Length':data.length});
+      res.end(data);
+    });
   });
 }
 function notFound(res){res.writeHead(404,{'Content-Type':'text/plain; charset=utf-8'});res.end('Не найдено')}
@@ -261,6 +289,7 @@ function start(port){
   const server=http.createServer(handler);
   server.keepAliveTimeout=70e3;
   const timer=setInterval(cleanup,60e3);timer.unref();
+  server.once('close',()=>clearInterval(timer));
   return new Promise(ok=>server.listen(port,()=>{log('сервер запущен, порт',server.address().port);ok(server)}));
 }
 module.exports={start,rooms,CFG,cleanup,resetLimits:()=>buckets.clear()};

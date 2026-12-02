@@ -13,14 +13,22 @@ const ok=m=>console.log('ок   ',m);
   const server=await S.start(0);const base='http://127.0.0.1:'+server.address().port;
   const browser=await chromium.launch();
   const errors=[];
-  const mk=async(name,vp)=>{
-    const ctx=await browser.newContext({viewport:vp||{width:1280,height:800}});   // отдельный контекст = отдельный браузер
+  const mk=async(name,vp,reducedMotion='no-preference')=>{
+    const ctx=await browser.newContext({viewport:vp||{width:1280,height:800},reducedMotion});
+    await ctx.addInitScript(()=>{
+      window.EventSource=class extends EventSource{
+        constructor(...args){
+          super(...args);
+          this.addEventListener('state',event=>{window.receivedVersion=JSON.parse(event.data).v});
+        }
+      };
+    });
     const p=await ctx.newPage();
     p.on('pageerror',e=>errors.push(name+': '+e.message));
     p.on('console',m=>{if(m.type()==='error'&&!/fonts\.g|ERR_(INTERNET|NAME|CONNECTION)|status of 409/.test(m.text()))errors.push(name+' console: '+m.text())});
     return p;
   };
-  const A=await mk('A'),B=await mk('B');
+  const A=await mk('A',undefined,'reduce'),B=await mk('B',undefined,'reduce');
 
   // 1. создание комнаты
   await A.goto(base);await A.fill('#netname','Аня');
@@ -51,24 +59,30 @@ const ok=m=>console.log('ок   ',m);
 
   // 3. игра через интерфейс: каждый ходит в своём окне
   let moves=0,desync=0,sawRoute=false;
-  for(let k=0;k<4000;k++){
-    const win=await A.evaluate(()=>G.win);if(win)break;
-    for(const [pg,nm] of [[A,'A'],[B,'B']]){
-      const rolled=await pg.evaluate(()=>{const b=document.getElementById('roll');if(b.disabled)return false;b.click();return true});
-      if(rolled){await sleep(30);moves++;continue}
-      const sel=await pg.$$('.sel');
-      if(sel.length){
-        const i=await sel[Math.floor(Math.random()*sel.length)].getAttribute('data-i');
-        await pg.evaluate(i=>pick(+i),i);await sleep(30);
-        if(await pg.evaluate(()=>document.getElementById('routeChoice').open)){
-          sawRoute=true;
-          await pg.evaluate(id=>document.getElementById(id).click(),Math.random()<.5?'routeHome':'routeLap');
-        }
-        moves++;
+  for(;moves<2000;moves++){
+    await A.waitForFunction(()=>G.win||(!G.stuck&&['roll','play'].includes(G.phase)));
+    const {win,current,phase,v}=await A.evaluate(()=>({win:G.win,current:G.cur,phase:G.phase,v:window.receivedVersion}));
+    if(win)break;
+    const player=[A,B][current];
+    await player.waitForFunction(v=>window.receivedVersion===v&&myTurn(),v);
+    const answered=player.waitForResponse(r=>r.url().endsWith('/api/action')&&r.request().method()==='POST');
+    if(phase==='roll')await player.click('#roll');
+    else {
+      const piece=await player.evaluate(()=>{
+        const home=G.opts.find(m=>m.k==='home');
+        return (home||G.opts[Math.floor(Math.random()*G.opts.length)]).i;
+      });
+      await player.locator(`[data-i="${piece}"].sel`).press('Enter');
+      if(await player.locator('#routeChoice').isVisible()){
+        sawRoute=true;
+        await player.click('#routeHome');
+        await player.waitForSelector('#routeChoice',{state:'hidden'});
       }
     }
-    if(k%25===0&&!(await same()))desync++;
-    await sleep(5);
+    const response=await answered;
+    if(!response.ok())throw Error('Действие через интерфейс отклонено: '+await response.text());
+    await Promise.all([A,B].map(p=>p.waitForFunction(v=>window.receivedVersion>v,v)));
+    if(moves%25===0&&!(await same()))desync++;
   }
   const fin=await A.evaluate(()=>({win:G.win,home:P.filter(x=>x.color===G.win&&x.st==='home').length}));
   fin.win&&fin.home===4?ok(`партия сыграна до победы (${moves} действий, победил ${fin.win}), вопрос про второй круг показан: ${sawRoute}`):fail('партия не закончилась: '+JSON.stringify(fin));
@@ -89,9 +103,9 @@ const ok=m=>console.log('ок   ',m);
   dis?ok('кнопка броска у ожидающего игрока заблокирована'):fail('у ожидающего кнопка броска активна');
   const r=await idle.evaluate(async()=>{
     const s=JSON.parse(sessionStorage.getItem('shar-net'));
-    const x=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:s.code,token:s.token,aid:'forged-0000001',v:0,t:'roll'})});
+    const x=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:s.code,token:s.token,aid:'forged-0000001',v:window.receivedVersion,t:'roll'})});
     return x.json()});
-  r.ok===false?ok('ход вне очереди из консоли отклонён сервером ('+r.err+')'):fail('сервер принял чужой бросок');
+  r.err==='turn'?ok('ход вне очереди из консоли отклонён сервером'):fail('ответ сервера на чужой бросок: '+JSON.stringify(r));
 
   // 5. обновление страницы возвращает в ту же партию
   await mine.evaluate(()=>document.getElementById('roll').click());await sleep(300);
@@ -117,5 +131,34 @@ const ok=m=>console.log('ок   ',m);
   }
 
   errors.length?fail('ошибки в консоли браузера:\n'+errors.join('\n')):ok('ошибок JavaScript в браузерах нет');
+  const controlBounds=p=>p.evaluate(()=>['roll','histbtn','undo','mute'].map(id=>{
+    const r=document.getElementById(id).getBoundingClientRect();
+    return [r.x,r.y,r.width,r.height];
+  }));
+  for(const viewport of [{width:320,height:568},{width:1280,height:800}]){
+    const page=await mk('Кнопки '+viewport.width,viewport);
+    await page.goto(base);
+    await page.evaluate(()=>{
+      Math.random=()=>0;
+      start(['yellow','red'],null,{yellow:'Аня',red:'Боря'},true);
+    });
+    await page.locator('.match-layout').evaluate(el=>Promise.all(el.getAnimations().map(anim=>anim.finished)));
+    const before=JSON.stringify(await controlBounds(page));
+    const check=async phase=>{
+      if(JSON.stringify(await controlBounds(page))!==before)throw Error(`кнопки сместились (${viewport.width}px, ${phase})`);
+    };
+    await page.evaluate(()=>{drawDice([6,6]);drawDice([1,1]);render()});
+    await check('после жеребьёвки');
+    await page.click('#roll');
+    await page.waitForFunction(()=>isRolling());
+    await check('анимация броска');
+    await page.waitForFunction(()=>G.stuck);
+    await check('пропуск кубика');
+    if(await page.locator('#hint').isVisible())throw Error('под кубиками появился дублирующий текст о пропуске');
+    await page.waitForFunction(()=>G.phase==='roll');
+    await check('после автоматического пропуска');
+    ok(`кнопки сохранили положение при броске и пропуске (${viewport.width}px)`);
+  }
+
   await browser.close();server.closeAllConnections();server.close();
 })().catch(e=>{fail(e.stack||e);process.exit(1)});

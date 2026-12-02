@@ -8,6 +8,15 @@ const LANE={yellow:[[1,6],[2,6],[3,6],[4,6]],blue:[[6,11],[6,10],[6,9],[6,8]],
  red:[[11,6],[10,6],[9,6],[8,6]],green:[[6,1],[6,2],[6,3],[6,4]]};
 const rc=i=>{i=mod(i,N);return i<=12?[0,i]:i<=24?[i-12,12]:i<=36?[12,12-(i-24)]:[12-(i-36),0]};
 const $=id=>document.getElementById(id);
+const renderedHTML=new WeakMap();
+function renderHTML(element,html){
+  if(renderedHTML.get(element)===html)return;
+  element.innerHTML=html;
+  renderedHTML.set(element,html);
+}
+function renderText(element,text){
+  if(element.textContent!==text)element.textContent=text;
+}
 let V=null,timer=0,muted=false,ONLINE=false;   // ONLINE — идёт сетевая партия (см. net.js)
 const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
 const rollAnimationMs=420;
@@ -125,7 +134,7 @@ function roll(){
   };
   fx('roll');
   if(!canAnimate())return finish();
-  localRollGame=game;localDice=dice;render();
+  localRollGame=game;localDice=dice;render({persist:false});
   setTimeout(()=>{
     if(localRollGame===game){localRollGame=null;localDice=null}
     if(G===game)finish();
@@ -188,7 +197,7 @@ function schedule(){
 
 /* ===== просмотр истории ===== */
 function openView(){if(!G||isRolling())return;clearTimeout(timer);V=G.frames.length-1;render()}
-function closeView(){V=null;paintedPieces=null;render()}
+function closeView(){V=null;paintedPositions=null;render({persist:false})}
 function seek(i){if(V===null)return;V=Math.max(0,Math.min(G.frames.length-1,i));render()}
 
 /* ===== сохранение ===== */
@@ -229,10 +238,10 @@ const flightPaths=Object.entries(FL).filter(([a,b])=>+a<b).map(([a,b])=>{
   // Все четыре дуги отведены от лестниц к центру на одинаковое расстояние.
   return {from:+a,to:b,ax,ay,bx,by,mx:mx+Math.sign(6.5-mx)*.95,my:my+Math.sign(6.5-my)*.95,color:ROAD[FLID[a]]};
 });
-let pieceEls=[],ghost=null,paintedPieces=null,restarting=false,paintedWinner=null;
+let pieceEls=[],ghost=null,paintedPositions=null,restarting=false,paintedWinner=null;
 const flightTrails=new Map(),homeTiles=new Map();
 function buildBoard(previous=null){
-  paintedPieces=previous;restarting=!!previous;paintedWinner=null;
+  paintedPositions=previous?piecePositions(previous):null;restarting=!!previous;paintedWinner=null;
   flightTrails.clear();homeTiles.clear();
   const w=13*S,svg=el('svg',{viewBox:`0 0 ${w} ${w}`,role:'group','aria-label':'Игровое поле'});
   const defs=el('defs',{},svg);
@@ -304,6 +313,7 @@ function pixel(x,L=P){
   return[5.55*S+(j%4)*S*.62,6.05*S+Math.floor(j/4)*S*.62,.8];
 }
 const pieceTransform=([x,y,s])=>`translate(${x}px, ${y}px) scale(${s})`;
+const piecePositions=pieces=>pieces.map(x=>({position:pixel(x,pieces),st:x.st,s:x.s}));
 function flightFrames(previous,next,flight){
   const road=flightPaths.find(path=>path.from===Math.min(flight.from,flight.to));
   const reverse=road.from!==flight.from;
@@ -321,14 +331,15 @@ function flightFrames(previous,next,flight){
   return frames;
 }
 function drawPieces(L,selFn,last){
-  const previous=paintedPieces,flight=pendingFlight,live=V===null;
+  const previous=paintedPositions,flight=pendingFlight,live=V===null;
+  const positions=piecePositions(L);
   pendingFlight=null;
-  L.forEach((x,i)=>{const g=pieceEls[i],next=pixel(x,L),transform=pieceTransform(next);
+  L.forEach((x,i)=>{const g=pieceEls[i],next=positions[i].position,transform=pieceTransform(next);
     if(g.style.transform!==transform){
       g.getAnimations().forEach(animation=>animation.cancel());
       g.style.transform=transform;
       if(previous&&live&&canAnimate()){
-        const old=previous[i],from=pixel(old,previous);
+        const old=previous[i],from=old.position;
         if(pieceTransform(from)!==transform){
           const positions=[{transform:pieceTransform(from)},{transform}];
           let frames=positions,delay=0,duration=190;
@@ -358,7 +369,8 @@ function drawPieces(L,selFn,last){
     }
     g.classList.toggle('last',i===last&&!sel);
   });
-  paintedPieces=clone(L);restarting=false;
+  paintedPositions=positions;
+  restarting=false;
 }
 const colorDots=colors=>colors.map(c=>`<i style="--c:${HEX[c]}" title="${NAME[c]}"></i>`).join('');
 function playersHTML(L,active){
@@ -372,10 +384,10 @@ function renderDraw(){
   $('drawPanel').hidden=!G.draw;
   if(!G.draw)return;
   const {round,eligible,rolls}=G.draw;
-  box.innerHTML=(round>1?`<b>Переброс · раунд ${round}</b>`:'')+eligible.map(c=>{
+  renderHTML(box,(round>1?`<b>Переброс · раунд ${round}</b>`:'')+eligible.map(c=>{
     const dice=rolls[c];
     return `<div>${esc(nm(c))} · ${dice?`${dice.join(' + ')} = <b>${dice[0]+dice[1]}</b>`:'ожидает броска'}</div>`;
-  }).join('');
+  }).join(''));
 }
 const FACES=[[4],[0,8],[0,4,8],[0,2,6,8],[0,2,4,6,8],[0,2,3,5,6,8]];
 const diceHTML=(dice,cls)=>(dice.length?dice:[null,null]).map((v,i)=>{
@@ -384,15 +396,12 @@ const diceHTML=(dice,cls)=>(dice.length?dice:[null,null]).map((v,i)=>{
   const pips=Array.from({length:9},(_,k)=>FACES[v-1].includes(k)?'<b></b>':'<span></span>').join('');
   return `<div class="die${classes}" role="img" aria-label="Кубик: ${v}">${pips}</div>`;
 }).join('');
-function render(){
-  if(V!==null)return renderView();
-  const d=G.queue[0],ai=isAI(col()),drawing=G.phase==='draw',rolling=isRolling();
-  drawPieces(P,isSel,G.lastIdx);
-  $('players').innerHTML=playersHTML(P,G.win?null:col());
-  $('turn').innerHTML=(G.win?`<span>🏆 Победил: ${esc(nm(G.win))}</span>`:
+function renderMatchStatus(drawing){
+  renderHTML($('players'),playersHTML(P,G.win?null:col()));
+  renderHTML($('turn'),(G.win?`<span>🏆 Победил: ${esc(nm(G.win))}</span>`:
     `<span class="turn-name"><span class="colorDots">${colorDots(colorsOf(col()))}</span><span>${drawing?'Жеребьёвка':'Ходит'}: ${esc(nm(col()))}</span></span>`)+
-    `<span class="modetag">${lapLabel(G.noLap)}</span>`;
-  $('series').innerHTML='<span>Счёт</span>'+G.pl.map(c=>`<span class="score-player">${colorDots(colorsOf(c))} ${esc(nm(c))} <b data-score="${c}">${G.series[c]}</b></span>`).join('');
+    `<span class="modetag">${lapLabel(G.noLap)}</span>`);
+  renderHTML($('series'),'<span>Счёт</span>'+G.pl.map(c=>`<span class="score-player">${colorDots(colorsOf(c))} ${esc(nm(c))} <b data-score="${c}">${G.series[c]}</b></span>`).join(''));
   const light=HEX[G.win||col()];
   if(tableLight.style.getPropertyValue('--turn-light')!==light){
     tableLight.style.setProperty('--turn-light',light);
@@ -416,37 +425,46 @@ function render(){
         {duration:470,delay:150});
     }
   }
-  renderDraw();
+}
+function renderControls(rolling){
+  const d=G.queue[0],ai=isAI(col());
   const ci=G.phase==='play'?G.dice.length-G.queue.length:-1;
   const tray=$('dice'),faces=(localRollGame===G&&localDice)||G.netDice||G.dice;
-  const rollFaces=faces.join(',');
-  if(!rolling||tray.dataset.rollFaces!==rollFaces){
-    tray.innerHTML=diceHTML(faces,i=>rolling?' rolling':(i===ci?' cur':'')+(G.phase==='play'&&i<ci?' done':''));
-  }
-  if(rolling)tray.dataset.rollFaces=rollFaces;
-  else delete tray.dataset.rollFaces;
-  $('hint').textContent=G.win&&ONLINE?`Реванш: ${G.rematch.length} из ${G.pl.length}`:
-    !rolling&&G.phase==='play'&&G.stuck?`Нет хода на ${d} — пропуск`:'';
+  renderHTML(tray,diceHTML(faces,i=>rolling?' rolling':(i===ci?' cur':'')+(G.phase==='play'&&i<ci?' done':'')));
+  renderText($('hint'),G.win&&ONLINE?`Реванш: ${G.rematch.length} из ${G.pl.length}`:'');
   const asking=!G.win&&G.askLap&&G.askLap.length>0&&!ai;
   $('viewbar').hidden=true;$('lapask').hidden=!asking;
   if(asking){const x=P[G.askLap[0]];
     $('laptext').textContent=`Выпало ${d}: подсвеченная фишка (${NAME[x.color].toLowerCase()}) может пойти на второй круг. Идти?${G.askLap.length>1?' Таких фишек несколько — спрошу про каждую.':''}`}
   const accepted=G.rematch?.includes(G.meSlot);
-  $('roll').textContent=G.win?(accepted?'Реванш подтверждён':'Реванш'):drawing?'Бросить для жеребьёвки':G.aiPaused?'▶ Пусть компьютер ходит':'Бросить кубики';
+  renderText($('roll'),G.win?(accepted?'Реванш подтверждён':'Реванш'):G.aiPaused?'▶ Пусть компьютер ходит':'Бросить кубики');
   $('roll').disabled=G.win?!!accepted:asking||!G.aiPaused&&(!canRoll()||ai||!myTurn());
   $('undo').disabled=!canUndo();
   $('undo').title=ONLINE?'Отмена хода доступна за одним экраном':G.ai?'Отменить последний ход (можно отменить ход компьютера и свой предыдущий)':'Для отмены хода нужно согласие остальных игроков';
   $('histbtn').disabled=rolling||G.frames.length<2;
-  $('mute').textContent=muted?'🔇':'🔊';$('mute').setAttribute('aria-label',muted?'Включить звук':'Выключить звук');
-  $('log').innerHTML=G.log.slice(0,40).map(t=>`<div>${esc(t)}</div>`).join('');
-  renderStats();save();schedule();
+}
+function renderMute(){
+  renderText($('mute'),muted?'🔇':'🔊');$('mute').setAttribute('aria-label',muted?'Включить звук':'Выключить звук');
+}
+function render({persist=true}={}){
+  if(V!==null)return renderView();
+  const drawing=G.phase==='draw',rolling=isRolling();
+  drawPieces(P,isSel,G.lastIdx);
+  renderMatchStatus(drawing);
+  renderDraw();
+  renderControls(rolling);
+  renderMute();
+  renderHTML($('log'),G.log.slice(0,40).map(t=>`<div>${esc(t)}</div>`).join(''));
+  renderStats();
+  if(persist)save();
+  schedule();
 }
 function renderView(){
   const f=G.frames[V],n=G.frames.length;
   drawPieces(f.P,()=>false,f.idx);
-  $('players').innerHTML=playersHTML(f.P,G.pl[f.cur]);
-  $('turn').innerHTML='⏪ Просмотр истории';
-  $('dice').innerHTML=diceHTML(f.dice,()=>'');
+  renderHTML($('players'),playersHTML(f.P,G.pl[f.cur]));
+  renderHTML($('turn'),'⏪ Просмотр истории');
+  renderHTML($('dice'),diceHTML(f.dice,()=>''));
   $('hint').textContent=`Шаг ${V+1} из ${n}: ${f.d}`;
   $('roll').disabled=true;$('drawPanel').hidden=true;$('lapask').hidden=true;$('viewbar').hidden=false;
   $('vrange').max=n-1;$('vrange').value=V;
@@ -472,11 +490,11 @@ function awards(){
 const fmtDur=ms=>{const t=Math.round(ms/1000),m=Math.floor(t/60);return `${m}:${String(t%60).padStart(2,'0')}`};
 function renderStats(){
   const box=$('stats');box.hidden=!G.win;if(!G.win)return;
-  box.innerHTML=`<b>Итоги партии</b> · ${fmtDur(G.t1-G.t0)} · бросков всего: ${G.turns}
+  renderHTML(box,`<b>Итоги партии</b> · ${fmtDur(G.t1-G.t0)} · бросков всего: ${G.turns}
    <table><tr><th></th>${G.pl.map(c=>`<th style="color:${HEX[c]}">${esc(nm(c))}</th>`).join('')}</tr>
    ${statRows().map(r=>`<tr>${r.map(v=>`<td>${v}</td>`).join('')}</tr>`).join('')}</table>
    ${awards().map(t=>`<div class="aw">${esc(t)}</div>`).join('')}
-   <button id="share" class="primary">📷 Скачать картинку результата</button>`;
+   <button id="share" class="primary">📷 Скачать картинку результата</button>`);
 }
 function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
 function boardCanvas(g,x0,y0,u){
@@ -626,7 +644,7 @@ document.addEventListener('click',e=>{
   if(t.id==='cont')return resume();
   if(t.id==='rulesbtn'||t.id==='rulesbtn2')return $('rules').showModal();
   if(t.id==='rulesclose')return closeDialog($('rules'));
-  if(t.id==='mute'){muted=!muted;try{localStorage.setItem('shar-mute',muted?'1':'0')}catch(e){}return G&&render()}
+  if(t.id==='mute'){muted=!muted;try{localStorage.setItem('shar-mute',muted?'1':'0')}catch(e){}return renderMute()}
   if(!G)return;
   if(t.id==='newgame')return toSetup();
   if(t.id==='undo')return undo();

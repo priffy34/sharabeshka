@@ -57,6 +57,7 @@ function api_over(){return G&&G.win?G.win:''}
 function api_abandon(winner){finishGame(winner);log(`Соперник не вернулся — победа: ${nm(winner)}`)}
 
 function api_events(){const e=EVQ;EVQ=[];return JSON.stringify(e)}
+function api_series(){return JSON.stringify(G.series)}
 function api_state(){
   return JSON.stringify({P,G:{
     pl:G.pl,teams:G.teams,mode:G.mode,draw:G.draw,series:G.series,names:G.names,cur:G.cur,phase:G.phase,queue:G.queue,dbl:G.dbl,ate:G.ate,placed:G.placed,declined:G.declined,dice:G.dice,lap:G.lap,win:G.win,stuck:G.stuck,

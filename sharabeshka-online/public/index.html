@@ -7,7 +7,7 @@
 <div id="table-light" aria-hidden="true"></div>
 <div id="setup" class="card screen-card">
   <header class="brand">
-    <img class="game-logo" src="sharabeshka-logo.png" alt="">
+    <img class="game-logo" src="sharabeshka-logo.png?v=2" width="352" height="352" alt="">
     <div><h1>Шарабёшка</h1><p>Настольная гонка с полётами, туалетами и ямой</p></div>
   </header>
   <div class="resume-actions">
@@ -95,6 +95,11 @@
           <div id="dice" aria-label="Кубики"></div>
           <button id="roll" class="primary">Бросить кубики</button>
         </div>
+        <div class="quick-tools">
+          <button id="histbtn" class="ghost">История</button>
+          <button id="undo" class="ghost">Отменить ход</button>
+          <button id="mute" class="ghost sound" aria-label="Выключить звук">🔊</button>
+        </div>
         <div id="hint" role="status"></div>
         <details id="drawPanel" hidden>
           <summary>Броски жеребьёвки</summary>
@@ -116,11 +121,6 @@
             <button id="vlast" class="ghost" aria-label="Последний ход">⏭</button>
           </div>
           <button id="vclose" class="primary">Вернуться к игре</button>
-        </div>
-        <div class="quick-tools">
-          <button id="histbtn" class="ghost">История</button>
-          <button id="undo" class="ghost">Отменить ход</button>
-          <button id="mute" class="ghost sound" aria-label="Выключить звук">🔊</button>
         </div>
       </div>
       <details id="match-details" class="card">

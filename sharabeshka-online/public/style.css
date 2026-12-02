@@ -112,6 +112,7 @@ summary::marker { color: var(--gold); }
 .game-logo {
   display: block;
   width: clamp(76px, 20vw, 116px);
+  height: auto;
   aspect-ratio: 1;
   object-fit: contain;
   flex: none;

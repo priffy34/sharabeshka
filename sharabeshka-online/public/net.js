@@ -3,7 +3,7 @@
    Сервер хранит партию и проверяет все ходы. Здесь — только отправка действий
    и отрисовка того состояния, которое прислал сервер. */
 const net=(()=>{
-  let sess=null,es=null,lastV=-1,room=null,frames=[],prevLogN=0,built=false,busy=false,opening=false,recvAt=0,linkUp=false;
+  let sess=null,es=null,lastV=-1,room=null,frames=[],prevLogN=0,built=false,pendingAction=null,opening=false,recvAt=0,linkUp=false;
   let rollTimer=0, rolledDice=null;
   const ERR={nocode:'Комната не найдена. Проверьте код.',full:'В комнате больше нет свободных мест.',rate:'Слишком много запросов. Подождите немного.',
     bad:'Не получилось. Обновите страницу и попробуйте ещё раз.',busy:'Сервер сейчас занят. Попробуйте позже.',server:'Ошибка сервера. Попробуйте ещё раз.',
@@ -32,7 +32,7 @@ const net=(()=>{
   function stop(keepUI){
     if(es){es.close();es=null}
     clearTimeout(rollTimer);rollTimer=0;rolledDice=null;
-    sess=null;lastV=-1;room=null;frames=[];prevLogN=0;built=false;linkUp=false;
+    sess=null;lastV=-1;room=null;frames=[];prevLogN=0;built=false;linkUp=false;pendingAction=null;
     if(!keepUI){clearSess();ONLINE=false;updateNet()}
   }
   function backToMenu(msg){
@@ -69,20 +69,20 @@ const net=(()=>{
 
   /* ---- действия игрока ---- */
   async function send(a){
-    if(!sess||busy)return;
-    busy=true;
+    if(!sess||pendingAction)return;
     const body={...a,code:sess.code,token:sess.token,aid:rand(),v:lastV};   // aid — защита от двойной отправки
+    pendingAction=body;
     try{
-      for(let k=0;k<5;k++){
+      for(let k=0;k<5&&pendingAction===body;k++){
         try{
-          const r=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-          const j=await r.json();
+          const j=await post('/api/action',body);
+          if(pendingAction!==body)return;
           if(!j.ok&&ERR[j.err]&&j.err!=='bad')toast(ERR[j.err]);
           return j;
         }catch(e){await sleep(1200)}      // нет связи — повторяем то же самое действие (сервер не выполнит его дважды)
       }
-      toast('Нет связи с сервером');
-    }finally{busy=false}
+      if(pendingAction===body)toast('Нет связи с сервером');
+    }finally{if(pendingAction===body)pendingAction=null}
   }
 
   /* ---- состояние от сервера ---- */
@@ -161,7 +161,10 @@ const net=(()=>{
         }
       }
     }
-    el.hidden=!msg;el.textContent=msg;el.className=cls;ab.hidden=!showAb;
+    el.hidden=!msg;
+    renderText(el,msg);
+    if(el.className!==cls)el.className=cls;
+    ab.hidden=!showAb;
   }
   setInterval(updateNet,1000);
 

@@ -321,6 +321,23 @@ test('файлы сайта отдаются, служебные и чужие �
   assert.ok(h.get('content-security-policy'));assert.equal(h.get('x-content-type-options'),'nosniff');
 });
 
+test('статика: повторный запрос подтверждает кэш, HEAD отдаёт заголовки без файла',async()=>{
+  const url=base+'/game.js';
+  const response=await fetch(url);
+  const body=await response.arrayBuffer();
+  const tag=response.headers.get('etag');
+  assert.ok(tag);
+  const cached=await fetch(url,{headers:{'If-None-Match':tag}});
+  assert.equal(cached.status,304);
+  assert.equal(cached.headers.get('etag'),tag);
+  assert.equal((await cached.arrayBuffer()).byteLength,0);
+  const head=await fetch(url,{method:'HEAD',headers:{'If-None-Match':'"old"'}});
+  assert.equal(head.status,200);
+  assert.equal(head.headers.get('etag'),tag);
+  assert.equal(Number(head.headers.get('content-length')),body.byteLength);
+  assert.equal((await head.arrayBuffer()).byteLength,0);
+});
+
 test('перезапуск сервера: старая комната исчезает, клиент получает понятный ответ «gone»',async()=>{
   const{code,ta,A,B}=await twoPlayers();A.stop();B.stop();
   const s2=await S.start(0);const b2='http://127.0.0.1:'+s2.address().port;
