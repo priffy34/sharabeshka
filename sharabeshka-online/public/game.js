@@ -577,6 +577,33 @@ function pick(i){
 /* ===== меню и имена ===== */
 let pending=null,routePending=null;
 const lapLabel=noLap=>noLap?'без второго круга':'со вторым кругом';
+const setupModeTitles={
+  'yellow,red':'Жёлтый и красный','green,blue':'Зелёный и синий',
+  teams:'Два выхода',three:MODE_LABELS.three,four:MODE_LABELS.four
+};
+function renderModePickers(){
+  const markerGroup=colors=>`<span class="colorDots">${colorDots(colors)}</span>`;
+  const cards=Object.entries(MODES).map(([mode,groups])=>{
+    const teams=groups.some(colors=>colors.length>1);
+    const colors=groups.flat();
+    const markers=teams?groups.map(markerGroup).join(''):markerGroup(colors);
+    const title=setupModeTitles[mode];
+    const description=teams?groups.map(group=>group.map(color=>NAME[color].toLowerCase()).join(' и ')).join(' против '):
+      colors.length>2?colors.map(color=>NAME[color].toLowerCase()).join(', '):'';
+    const klass=colors.length===2?'mode-option mode-pair':'mode-option';
+    return {mode,klass,markers,title,description};
+  });
+  for(const picker of document.querySelectorAll('[data-mode-picker]')){
+    const action=picker.dataset.modePicker;
+    const options=action==='me'?['yellow','red','green','blue'].map(color=>({
+      mode:color,klass:'mode-option',markers:markerGroup([color]),title:NAME[color]
+    })):cards;
+    renderHTML(picker,options.map(({mode,klass,markers,title,description})=>
+      `<button type="button" class="${klass}" data-${action}="${mode}"${description?` aria-description="${esc(description)}"`:''}>
+        <span class="mode-colors" aria-hidden="true">${markers}</span><span>${esc(title)}</span>
+      </button>`).join(''));
+  }
+}
 function syncLapUI(){
   document.querySelectorAll('#lapmode [data-lap]').forEach(b=>{const on=(b.dataset.lap==='1')===allowLap;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
   if(pending)$('modeNote').textContent=[MODE_LABELS[pending.mode],lapLabel(!allowLap)].join(' · ');
@@ -684,4 +711,4 @@ document.addEventListener('keydown',e=>{
 const desktopDetails=window.matchMedia('(min-width: 821px) and (min-height: 541px)');
 const syncDetails=()=>{$('match-details').open=desktopDetails.matches};
 desktopDetails.addEventListener('change',syncDetails);
-syncDetails();refreshCont();syncLapUI();
+syncDetails();refreshCont();renderModePickers();syncLapUI();

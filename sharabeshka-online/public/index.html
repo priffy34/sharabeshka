@@ -24,9 +24,9 @@
     <p id="neterr" class="neterr" role="status"></p>
   </section>
   <div class="setup-actions">
-    <button class="pair" data-setup="local" aria-expanded="false" aria-controls="setup-local">За одним экраном</button>
-    <button class="pair" data-setup="online" aria-expanded="false" aria-controls="setup-online">Создать комнату</button>
-    <button class="pair" data-setup="computer" aria-expanded="false" aria-controls="setup-computer">С компьютером</button>
+    <button data-setup="local" aria-expanded="false" aria-controls="setup-local">За одним экраном</button>
+    <button data-setup="online" aria-expanded="false" aria-controls="setup-online">Создать комнату</button>
+    <button data-setup="computer" aria-expanded="false" aria-controls="setup-computer">Компьютер</button>
   </div>
   <section id="setup-settings" class="setup-settings" hidden>
     <div id="lapmode" class="seg" role="group" aria-label="Второй круг">
@@ -34,33 +34,16 @@
       <button type="button" data-lap="0" aria-pressed="false">Без второго круга</button>
     </div>
     <div id="setup-local" class="setup-options" hidden>
-      <h2>Выберите режим</h2>
-      <div class="mode-grid">
-        <button class="pair" data-pair="yellow,red"><span class="colorDots"><i style="--c:#f2c230"></i><i style="--c:#e04458"></i></span>Жёлтый и красный</button>
-        <button class="pair" data-pair="green,blue"><span class="colorDots"><i style="--c:#25b07f"></i><i style="--c:#3f6df0"></i></span>Зелёный и синий</button>
-        <button class="pair" data-pair="teams">Два выхода</button>
-        <button class="pair" data-pair="three">Втроём</button>
-        <button class="pair" data-pair="four">Вчетвером</button>
-      </div>
+      <h2>Режим игры</h2>
+      <div class="mode-grid" data-mode-picker="pair"></div>
     </div>
     <div id="setup-online" class="setup-options" hidden>
-      <h2>Выберите режим комнаты</h2>
-      <div class="mode-grid">
-        <button class="pair" data-net="yellow,red"><span class="colorDots"><i style="--c:#f2c230"></i><i style="--c:#e04458"></i></span>Жёлтый и красный</button>
-        <button class="pair" data-net="green,blue"><span class="colorDots"><i style="--c:#25b07f"></i><i style="--c:#3f6df0"></i></span>Зелёный и синий</button>
-        <button class="pair" data-net="teams">Два выхода</button>
-        <button class="pair" data-net="three">Втроём</button>
-        <button class="pair" data-net="four">Вчетвером</button>
-      </div>
+      <h2>Режим игры</h2>
+      <div class="mode-grid" data-mode-picker="net"></div>
     </div>
     <div id="setup-computer" class="setup-options" hidden>
-      <h2>Выберите свой цвет</h2>
-      <div class="mode-grid">
-        <button class="pair" data-me="yellow"><i style="--c:#f2c230"></i>Жёлтый</button>
-        <button class="pair" data-me="red"><i style="--c:#e04458"></i>Красный</button>
-        <button class="pair" data-me="green"><i style="--c:#25b07f"></i>Зелёный</button>
-        <button class="pair" data-me="blue"><i style="--c:#3f6df0"></i>Синий</button>
-      </div>
+      <h2>Цвет вашей фишки</h2>
+      <div class="mode-grid" data-mode-picker="me"></div>
     </div>
   </section>
   <button id="rulesbtn" class="ghost">Правила игры</button>

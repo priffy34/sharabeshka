@@ -144,9 +144,22 @@ summary::marker { color: var(--gold); }
 #rulesbtn { justify-self: start; }
 .setup-settings { border-top: 1px solid var(--line); padding-top: var(--gap); }
 .seg, .mode-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.pair { display: flex; align-items: center; justify-content: center; gap: 7px; }
+.mode-grid:not([data-mode-picker="me"]) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.mode-option {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  min-height: 56px;
+  padding: 8px;
+}
+.mode-grid:not([data-mode-picker="me"]) .mode-option { grid-column: span 2; }
+.mode-grid .mode-option.mode-pair { grid-column: span 3; }
+.mode-colors { display: flex; align-items: center; gap: 6px; min-height: 12px; }
+.mode-colors .colorDots + .colorDots { border-inline-start: 1px solid #ffffff30; padding-inline-start: 6px; }
+.mode-colors .colorDots i { width: 10px; height: 10px; }
 .colorDots { display: inline-flex; gap: 4px; align-items: center; flex: none; }
-.colorDots i, .pair i {
+.colorDots i {
   display: inline-block;
   flex: none;
   width: 12px;
@@ -402,12 +415,9 @@ dialog li b { color: var(--gold-light); }
   .setup-actions button, .mode-grid button, .seg button { font-size: 13px; padding-inline: 5px; }
   .joinrow { gap: 5px; }
   .joinrow button { padding-inline: 8px; }
-  .mode-grid .colorDots { gap: 3px; }
-  .mode-grid i { width: 9px; height: 9px; }
 }
 @media (max-width: 360px) {
-  .setup-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .setup-actions [data-setup="computer"] { grid-column: 1 / -1; min-height: var(--target); }
+  .setup-actions button { font-size: 12px; padding-inline: 3px; overflow-wrap: normal; }
 }
 @media (orientation: landscape) and (max-height: 540px) and (min-width: 581px) {
   :root { --page-y: 8px; --gap: 8px; }
